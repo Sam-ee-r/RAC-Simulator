@@ -24,13 +24,13 @@ Questions for the supervisor are in the FYP Project doc `questions-for-abuzar.md
 - All Section VI experiments of the paper reproduce (close, not identical).
 - Equivocation (a liar that deceives only some out-neighbours) makes Alg 3 flag honest nodes: 425/425 single-victim runs, robust to grace 0/1/3/10, to switching off `can_verify` (decision 2) and to a literal Step 1a reading. `can_verify` is still needed: without it honest nodes flag each other on the paper's Fig. 6(a) graph. Broadcast (all neighbours lied to) is handled correctly.
 - Many-seed harness (`experiments/harness.py`, 300 random Assumption-4 graphs, 8/10/12 nodes, 3000 runs): no attacker and lie-to-all were 100% correct; lie to one out-neighbour gave false flags in 900/900; lie to some in 45% (42 to 49%). The attacker was flagged by some neighbour after 1 step in every attack run. In 87% of lie-to-one runs some honest node's estimate ends undefined. Random graphs are dense.
-- Wording to use: "Algorithm 3 misfires under equivocation", not a general vulnerability of detection-based consensus. Literature search found no direct prior work (see `literature.md`), but only abstracts of citing papers were screened and the CDC 2024 Byzantine paper is unread.
+- Wording to use: "Algorithm 3 misfires under equivocation", not a general vulnerability of detection-based consensus. Literature search found no direct prior work (see `literature.md`), but other citing papers were screened by abstract only.
 
 ## Open items
 - Literal-mode Step 1b not tested. Eq. 8, 9, 10 checked against the typeset arXiv PDF (3 Dec 2026): code matches. IEEE published version not compared.
 - Why only victim pair (1,2) on Fig 5b is CORRECT is untraced.
-- Read the full CDC 2024 paper by Yuan, Ishii and Wang on Byzantine average consensus (see `literature.md`). It may affect the novelty claim.
-- Citing papers screened via Semantic Scholar and Google Scholar (30 items, titles, abstracts or snippets only). No equivocation overlap seen apart from the unread CDC 2024 paper.
+- CDC 2024 Byzantine paper (Yuan, Ishii, Wang) read: it assumes detection, says two-hop detection works for the malicious model only, and leaves Byzantine detection as future work. So do NOT claim we discovered that Algorithm 3 does not cover Byzantine nodes; our contribution is showing and measuring how it fails. Byzantine detection is a candidate FYP-II target.
+- Citing papers screened via Semantic Scholar and Google Scholar (30 items, titles, abstracts or snippets only). No equivocation overlap seen.
 - Next build steps: web demo, report writing, roles for Minaal and Hamza.
 
 ## Working rules

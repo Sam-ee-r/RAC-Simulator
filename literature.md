@@ -13,26 +13,35 @@ Base paper: Yuan and Ishii, "Resilient Average Consensus with Adversaries via Di
 | Dibaji, Safi, Ishii 2019, "Resilient distributed averaging" | Byzantine average consensus. The only Byzantine method in the base paper's comparison table. Uses flooding. | Yes, but a different and heavier approach (flooding), not running-sum detection and recovery. |
 | Hadjicostis and Dominguez-Garcia, "Trustworthy Distributed Average Consensus based on Locally Assessed Trust Evaluations" (CDC 2022, arXiv:2309.00920) | Nearest relative. Running-sum scheme with a broadcast assumption. Admits an honest node can become "possibly untrustworthy" when neighbours give conflicting reports; handled by argument, not a full proof. Assumes no two malicious nodes are neighbours. | No. |
 | Hadjicostis et al., "Shadow Banning in Directed Graphs for Fault-Tolerant Averaging" (ECC 2025) | Newer running-sum detection scheme. Does not explicitly address Byzantine behaviour or false accusation from manipulated two-hop data. | No. |
-| **Yuan, Ishii and Wang, "Robust Average Consensus under Byzantine Attacks" (CDC 2024, doi:10.1109/CDC56724.2024.10886555)** | By the base paper's authors. Surplus-based running-sum averaging under Byzantine attacks on directed graphs. The abstract says each agent needs "the correct detection of neighbors". Only abstract and first paragraph read (full text needs IEEE access). | **Yes for averaging. Detection method unknown. READ THIS FIRST.** |
+| Yuan, Ishii and Wang, "Robust Average Consensus under Byzantine Attacks" (CDC 2024, doi:10.1109/CDC56724.2024.10886555) | By the base paper's authors. Surplus-based averaging with running sums under Byzantine attacks on directed graphs. Detection is ASSUMED (Assumption 3.1). Full text read. | Averaging only. No Byzantine detection algorithm. |
 | Local-broadcast model papers (Khan, Tseng, Vaidya and others, e.g. arXiv:1903.11677) | Byzantine agreement. Equivocation is possible when messages are not overheard by other neighbours; under local broadcast, conflicting information can be detected. | Yes, but for Byzantine agreement, not average consensus. |
 
 ## Two near-misses to read closely
 - arXiv 2309.00920, Section V: how conflicting reports from neighbours are handled.
 - ECC 2025 Shadow Banning: false-accusation discussion.
-- CDC 2024 Byzantine paper: how is detection done under Byzantine attacks? Does it reuse Algorithm 3, change it, or just assume detection is correct?
+
+## CDC 2024 paper, read in full (3 Dec 2026)
+- Threat model: Byzantine, including different values to different neighbours. The authors call it reasonable for point-to-point networks.
+- Detection is not solved: Assumption 3.1 assumes some detection function lets every normal node find all Byzantine in- and out-neighbours by an unknown time.
+- Section III.D: they say generalising two-hop detection to ratio consensus (the base paper) is "possible for the malicious model only". Byzantine detection needs more redundancy in the graph, or a signature mechanism. Both are suggestions, not designed or tested.
+- Section V: a detection scheme for Byzantine agents is listed as future work.
+- Averaging is surplus-based, not the ratio consensus of Algorithm 1. Convergence proof omitted for space.
+- Fig. 1 is a 7-node example where node 7 sends two different values to its neighbours; detection there is assumed, not computed.
+- Only one citing paper found (Semantic Scholar): multi-armed bandits, also relies on correct detection.
 
 ## What this means for novelty
 - Not new: the idea of equivocation, and that broadcast and Byzantine models differ.
-- At risk until the CDC 2024 paper is read: how interesting the finding is, and any FYP-II defence idea.
+- Not new: that the base paper's detection does not extend to Byzantine nodes. The CDC 2024 paper says so itself (see below).
 - Possibly new: a concrete demonstration that Algorithm 3 blames honest nodes when one liar deceives only some of its neighbours, including under the literal reading of Step 1a (425 of 425 single-victim runs gave false flags).
-- Suggested wording: "Algorithm 3 of Yuan and Ishii misfires under equivocation." Avoid claiming a general vulnerability of detection-based consensus.
+- What we add: HOW Algorithm 3 fails (it accuses honest nodes, not only misses the liar), measured on many graphs.
+- Suggested wording: "The authors note their detection covers only the malicious model; we show and measure how Algorithm 3 of Yuan and Ishii misfires under equivocation." Avoid claiming a general vulnerability of detection-based consensus.
 - Framing question for the supervisor: broadcast is realistic for wireless links, so when can equivocation actually occur (point-to-point links)? A natural FYP-II defence is to force messages to be overheard by neighbours, as the local-broadcast papers suggest.
 
 ## Citing papers (checked 3 Dec 2026)
 Source: Semantic Scholar, 25 citing papers. Screened by title and abstract only (one had no abstract). Google Scholar showed a CAPTCHA, so it was not checked and may list more.
 
 - No abstract mentions equivocation or false accusation.
-- Closest: the CDC 2024 paper above.
+- Closest: the CDC 2024 paper (read in full, see above).
 - Also related, abstract read: "Secure Average Consensus with Mass Re-Allocation" (ECC 2025, uses a verifier with authentication challenges); "Active Secure Neighbor Selection in Multi-Agent Systems with Byzantine Attacks" (arXiv:2511.19522, resilient control, not average consensus); "Securing Trust-Based Resilient Algorithms Against Smart Malicious Agents" (L-CSS 2025, intermittent liars, trust observations).
 - Title only: "Byzantine-resilient random number generation via average consensus" (Systems and Control Letters, doi:10.1016/j.sysconle.2026.106649). Publisher page refused access.
 
@@ -45,11 +54,10 @@ Source: Semantic Scholar, 25 citing papers. Screened by title and abstract only 
 - Akgun, "Trust-Based Algorithms for Resilient Multi-Agent Systems" (Harvard, 2025).
 - Song, "Achieving Resilience for Cyber-Physical Systems: Offline and Online Approaches" (2025).
 
-None of the six appears to address equivocation against detection with recovery. The CDC 2024 paper remains the one to read.
+None of the six appears to address equivocation against detection with recovery. The CDC 2024 paper has since been read.
 
 ## Not checked
-- Full text of any citing paper.
-- TODO (user): get the CDC 2024 PDF through university IEEE access.
+- Full text of other citing papers.
 - Keyword search within the Google Scholar citing articles (Byzantine, equivocation, false accusation).
 
 ## Links
