@@ -6,12 +6,14 @@ from equiv_lib import run, classify
 from equiv_sweep import build_graphs
 
 VARIANTS = {"grace=0": dict(grace=0), "grace=1 (default)": dict(grace=1), "grace=3": dict(grace=3),
-            "grace=10": dict(grace=10), "no claim checks": dict(claims=False)}
+            "grace=10": dict(grace=10), "no can_verify": dict(verify=False),
+            "no claim checks": dict(claims=False)}
 
 def main():
     graphs = build_graphs(random.Random(11))
     out = {v: Counter() for v in VARIANTS}
-    for name, g, x in graphs:
+    for gi, (name, g, x) in enumerate(graphs, 1):
+        print(f"graph {gi}/{len(graphs)}: {name}", flush=True)
         for m in range(g.n):
             for v in g.out_nbrs[m]:
                 if len(g.out_nbrs[m]) < 2: continue

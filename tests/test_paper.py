@@ -71,3 +71,10 @@ def test_fig12_alg3_30node():
     assert min(k for k, *_ in flags) == 10
     assert exp == pytest.approx(6.4166, abs=1e-4)
     assert res.max_error(target=exp) < 1e-6
+
+
+def test_fig6a_needs_can_verify():
+    """Decision 2: without can_verify, honest nodes flag each other on the Fig. 6(a) graph."""
+    res, d, flags, atk, exp = run(paper.exp_alg3_fig5b(less_edges=True),
+                                  lambda: Algorithm3(f=1, verify=False), 300)
+    assert {j for *_, j, _ in flags} - {5}                        # some honest node flagged

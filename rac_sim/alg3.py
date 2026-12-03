@@ -45,14 +45,15 @@ class Algorithm3(Detector):
     run_on_adversaries = True     # adversaries run the honest rule internally to stay hidden
 
     def __init__(self, f: int = 1, tol: float = 1e-9, grace: int = 1, claims: bool = True,
-                 claim_mode: str = "ours", two_sided: bool = False):
+                 claim_mode: str = "ours", two_sided: bool = False, verify: bool = True):
         # claims=False: ablation, no 1a/1b.
+        # verify=False: ablation of Decision 2, blame a missing detection even if j cannot verify m.
         # claim_mode="literal": Step 1a exactly as printed in the listing (no grace, no can_verify,
         #   judged against A_i[k] U A2_i[k] AFTER this step's ID vote). Step 1b is not applied.
         #   two_sided=True also flags j when i knows a malicious in-neighbor of j that j omits.
         assert claim_mode in ("ours", "literal")
         self.f, self.tol, self.grace, self.claims = f, tol, grace, claims
-        self.claim_mode, self.two_sided = claim_mode, two_sided
+        self.claim_mode, self.two_sided, self.verify = claim_mode, two_sided, verify
         self.prev: dict = {}                      # (i, j) -> Phi_j[k-2]
         self.A2: dict = defaultdict(set)          # i -> private two-hop detections
         self.strikes: dict = defaultdict(int)     # (i, j, m) -> consecutive mismatches
@@ -135,7 +136,7 @@ class Algorithm3(Detector):
                 key = (i, j, m)
                 # Only blame j for a MISSING detection if j was positioned to make it
                 # (m detectable by j). Matters only on graphs violating Assumption 4.
-                if st == "mal" and not claim and not can_verify(graph, m, j, f):
+                if self.verify and st == "mal" and not claim and not can_verify(graph, m, j, f):
                     st = None
                 if st is not None and (claim != (st == "mal")):
                     self.strikes[key] += 1

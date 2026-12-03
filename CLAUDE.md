@@ -9,7 +9,7 @@ Plan: FYP-I = working simulator and toolkit plus a seeded vulnerability proof of
 
 ## Code map
 - `rac_sim/`: graph, agent, attacks, detectors, alg2, alg3, sim, paper (graphs from the paper's figures).
-- `tests/`: run with `python -m pytest -m "not slow"` (142 passing at last run). On Windows use `python`, not `python3`.
+- `tests/`: run with `python -m pytest -m "not slow"` (143 passing at last run). On Windows use `python`, not `python3`.
 - `experiments/`: equivocation sweeps, ablation, literal Step 1a check (`literal_step1a.py`).
 - `run_demo*.py`, `draw_*.py`, `reproduce_paper.py`: figures. `literature.md`: literature check.
 - Alg 1 = averaging with recovery. Alg 2 = shared-noticeboard detection (undirected, f-total). Alg 3 = fully distributed detection (directed, f-local).
@@ -22,7 +22,7 @@ Questions for the supervisor are in the FYP Project doc `questions-for-abuzar.md
 
 ## Key findings so far
 - All Section VI experiments of the paper reproduce (close, not identical).
-- Equivocation (a liar that deceives only some out-neighbours) makes Alg 3 flag honest nodes: 425/425 single-victim runs, robust to grace 0/1/3/10 and to a literal Step 1a reading. Broadcast (all neighbours lied to) is handled correctly.
+- Equivocation (a liar that deceives only some out-neighbours) makes Alg 3 flag honest nodes: 425/425 single-victim runs, robust to grace 0/1/3/10, to switching off `can_verify` (decision 2) and to a literal Step 1a reading. `can_verify` is still needed: without it honest nodes flag each other on the paper's Fig. 6(a) graph. Broadcast (all neighbours lied to) is handled correctly.
 - Wording to use: "Algorithm 3 misfires under equivocation", not a general vulnerability of detection-based consensus. Literature search found no direct prior work (see `literature.md`), but the citation list was not checked.
 
 ## Open items
