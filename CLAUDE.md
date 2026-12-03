@@ -8,14 +8,14 @@ Topic: Resilient Average Consensus (RAC). Base paper: Yuan and Ishii, arXiv:2405
 Plan: FYP-I = working simulator and toolkit plus a seeded vulnerability proof of concept (equivocation / two-faced liar). FYP-II = attacker optimization plus a learned detector, possibly an equivocation-resistant defence.
 
 ## Code map
-- `rac_sim/`: graph, agent, attacks, detectors, alg2, alg3, sim, paper (graphs from the paper's figures).
-- `tests/`: run with `python -m pytest -m "not slow"` (149 passing at last run). On Windows use `python`, not `python3`.
+- `rac_sim/`: graph, agent, attacks, detectors, alg2, alg3, sim, paper (graphs from the paper's figures), validate (checks a user network against the paper's conditions).
+- `tests/`: run with `python -m pytest -m "not slow"` (162 passing at last run). On Windows use `python`, not `python3`.
 - `experiments/`: equivocation sweeps, ablation, literal Step 1a check (`literal_step1a.py`).
 - `run_demo*.py`, `draw_*.py`, `reproduce_paper.py`: figures. `literature.md`: literature check.
 - Alg 1 = averaging with recovery. Alg 2 = shared-noticeboard detection (undirected, f-total). Alg 3 = fully distributed detection (directed, f-local).
 
 ## Our three Alg 3 interpretation decisions (1 confirmed by supervisor; 2 and 3 awaiting confirmation)
-1. Accept a relayed value or ID once at least f+1 copies agree (paper says only "majority"). Confirmed by supervisor, Dec 2026.
+1. Accept a relayed value or ID once at least f+1 copies agree (paper first says more than m/2, then for f-local says at least f+1 distinct in-neighbours, Sec. V-A). Confirmed by supervisor, Dec 2026.
 2. "Faulty reporter" = relay whose report contradicts what node i knows; a missing report is blamed only if i `can_verify` it.
 3. "For the second time" = one-step grace: a mismatch must persist more than one step. Claims are judged against knowledge at the START of the step.
 Questions for the supervisor are in the FYP Project doc `questions-for-abuzar.md`.

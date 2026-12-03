@@ -7,3 +7,4 @@ from .detectors import Detector, NoDetector, OracleDetector
 from .alg2 import Algorithm2
 from .alg3 import Algorithm3
 from .sim import simulate, Result
+from .validate import check_network, Report, Check

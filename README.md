@@ -24,7 +24,17 @@ python reproduce_paper.py  # every Section VI experiment on the paper's graphs -
 | `rac_sim/alg3.py` | Detection | `Algorithm3(f, grace)`: value/ID voting (f+1), private A2 set, direct checks, claim checks 1a/1b with grace |
 | `rac_sim/attacks.py` | Graphs/eval | `Crash`, `Offset`, `Frozen`, `RandomLie`, `TamperInbox` (lie about what a neighbor sent), `FakeDetection`, `Conceal` (hide a colluder), `Equivocate` (different values to different out-neighbours) |
 | `rac_sim/paper.py` | Graphs/eval | Paper graphs (Fig. 4b, 5a, 5b, 8, 11) read from the PDF + Section VI experiments |
+| `rac_sim/validate.py` | Graphs/eval | `check_network`: graph and attacker conditions with plain-language reasons |
 | `rac_sim/graph.py` | Graphs/eval | `Digraph`, `undirected`, `circulant`, 1-indexed loader, `satisfies_assumption4` / `assumption4_violations` |
+
+## Checking a user-built network
+
+```python
+from rac_sim import check_network
+print(check_network(graph, algorithm=3, f=1, attackers={5: Offset(3)}).summary())
+```
+
+Reports pass or fail for the paper's graph conditions (Alg 1: Prop. 1, Alg 2: Prop. 2, Alg 3: Assumption 4 and Theorem 1b) and attacker limits, with reasons. Node numbers in messages are 1-indexed. The (f+1)-strong-connectivity check is exhaustive and returns "unverified" above 20 nodes.
 
 ## Interface contract (agree on this first)
 
