@@ -36,10 +36,21 @@ Source: Semantic Scholar, 25 citing papers. Screened by title and abstract only 
 - Also related, abstract read: "Secure Average Consensus with Mass Re-Allocation" (ECC 2025, uses a verifier with authentication challenges); "Active Secure Neighbor Selection in Multi-Agent Systems with Byzantine Attacks" (arXiv:2511.19522, resilient control, not average consensus); "Securing Trust-Based Resilient Algorithms Against Smart Malicious Agents" (L-CSS 2025, intermittent liars, trust observations).
 - Title only: "Byzantine-resilient random number generation via average consensus" (Systems and Control Letters, doi:10.1016/j.sysconle.2026.106649). Publisher page refused access.
 
+## Google Scholar comparison (user screenshots, 3 Dec 2026)
+30 citing items. They cover all of the Semantic Scholar list (its two Prox-DBRO-VR versions appear once) plus 6 more, screened by title and snippet only:
+- Lee and Panagou, "Minimal construction of graphs with maximum robustness" (TAC 2026).
+- Wang et al., "Dual-Channel Dynamic Event-Triggered Bipartite Consensus ..." (IoT Journal 2026).
+- Gao et al., "Open Multiagent Systems Under False Data Injection Attacks" (IEEE Transactions 2026).
+- Wu et al., "Resilient Consensus of Open Multiagent Systems: A Dynamic Topology Reconfiguration Approach" (IEEE Transactions 2026).
+- Akgun, "Trust-Based Algorithms for Resilient Multi-Agent Systems" (Harvard, 2025).
+- Song, "Achieving Resilience for Cyber-Physical Systems: Offline and Online Approaches" (2025).
+
+None of the six appears to address equivocation against detection with recovery. The CDC 2024 paper remains the one to read.
+
 ## Not checked
 - Full text of any citing paper.
 - TODO (user): get the CDC 2024 PDF through university IEEE access.
-- TODO (user): open the Google Scholar "cited by" list and compare with the 25 above.
+- Keyword search within the Google Scholar citing articles (Byzantine, equivocation, false accusation).
 
 ## Links
 - https://arxiv.org/abs/2405.18752

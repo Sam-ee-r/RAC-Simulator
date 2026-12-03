@@ -29,7 +29,7 @@ Questions for the supervisor are in the FYP Project doc `questions-for-abuzar.md
 - Literal-mode Step 1b not tested. Eq. 8, 9, 10 checked against the typeset arXiv PDF (3 Dec 2026): code matches. IEEE published version not compared.
 - Why only victim pair (1,2) on Fig 5b is CORRECT is untraced.
 - Read the full CDC 2024 paper by Yuan, Ishii and Wang on Byzantine average consensus (see `literature.md`). It may affect the novelty claim.
-- Citing papers screened via Semantic Scholar (25, abstracts only). User to compare with Google Scholar "cited by".
+- Citing papers screened via Semantic Scholar and Google Scholar (30 items, titles, abstracts or snippets only). No equivocation overlap seen apart from the unread CDC 2024 paper.
 - Next build steps: many-seed evaluation harness (time to detection, false flags, error), web demo, report writing, roles for Minaal and Hamza.
 
 ## Working rules
