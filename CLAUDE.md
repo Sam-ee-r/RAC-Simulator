@@ -9,7 +9,7 @@ Plan: FYP-I = working simulator and toolkit plus a seeded vulnerability proof of
 
 ## Code map
 - `rac_sim/`: graph, agent, attacks, detectors, alg2, alg3, sim, paper (graphs from the paper's figures).
-- `tests/`: run with `python -m pytest -m "not slow"` (147 passing at last run). On Windows use `python`, not `python3`.
+- `tests/`: run with `python -m pytest -m "not slow"` (149 passing at last run). On Windows use `python`, not `python3`.
 - `experiments/`: equivocation sweeps, ablation, literal Step 1a check (`literal_step1a.py`).
 - `run_demo*.py`, `draw_*.py`, `reproduce_paper.py`: figures. `literature.md`: literature check.
 - Alg 1 = averaging with recovery. Alg 2 = shared-noticeboard detection (undirected, f-total). Alg 3 = fully distributed detection (directed, f-local).

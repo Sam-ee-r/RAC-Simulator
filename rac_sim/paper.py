@@ -11,6 +11,14 @@ from .attacks import Frozen, Offset, RandomLie, TamperInbox
 from .graph import Digraph, undirected
 
 
+def cdc2024_fig1() -> Digraph:
+    """7-node example (Fig. 1) of Yuan, Ishii and Wang, CDC 2024; node 7 is Byzantine there.
+    Detection is assumed in that paper; this graph does NOT satisfy Assumption 4 (f=1)."""
+    one = [(1, 2), (2, 6), (4, 2), (3, 4), (5, 6), (6, 4)]
+    two = [(1, 6), (1, 7), (2, 3), (7, 3), (7, 5), (5, 4)]
+    return Digraph.from_one_indexed(7, one + two + [(v, u) for u, v in two])
+
+
 def fig5a() -> Digraph:
     """5-node wheel: hub 1, rim 2-3-4-5. Undirected. Used for Algorithm 2."""
     return undirected(5, [(1, 2), (1, 3), (1, 4), (1, 5), (2, 3), (3, 4), (4, 5), (5, 2)],

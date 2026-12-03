@@ -29,6 +29,12 @@ Base paper: Yuan and Ishii, "Resilient Average Consensus with Adversaries via Di
 - Fig. 1 is a 7-node example where node 7 sends two different values to its neighbours; detection there is assumed, not computed.
 - Only one citing paper found (Semantic Scholar): multi-armed bandits, also relies on correct detection.
 
+## Our run of Algorithm 3 on the CDC Fig. 1 graph
+- The graph does NOT satisfy Assumption 4 (24 violations, f = 1), so this is outside Algorithm 3's guarantees. The CDC paper never claims otherwise.
+- Node 7 lying to all three neighbours (two different values): all three flag it, final average correct (2).
+- Node 7 lying to only one or two neighbours: only the lied-to nodes flag it, no honest node is accused, but normal nodes settle on 3 (the average including node 7) instead of 2.
+- Our ratio-consensus averaging (Algorithm 1) is used, not the CDC surplus-based averaging. Attack values and times are ours.
+
 ## What this means for novelty
 - Not new: the idea of equivocation, and that broadcast and Byzantine models differ.
 - Not new: that the base paper's detection does not extend to Byzantine nodes. The CDC 2024 paper says so itself (see below).

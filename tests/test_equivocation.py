@@ -3,7 +3,7 @@ import sys, os
 import numpy as np
 import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "experiments"))
-from rac_sim import paper, simulate, Algorithm3, Offset, Equivocate
+from rac_sim import paper, simulate, satisfies_assumption4, Algorithm3, Offset, Equivocate
 from equiv_lib import run, classify
 
 G = paper.fig5b()
@@ -49,3 +49,20 @@ def test_false_flag_not_an_artifact_of_grace(grace):
 def test_without_claim_checks_failure_is_silent_wrong_average():
     res, d = run(G, X, ATT, (OUTS[0],), claims=False)
     assert classify(res, d, ATT) == "WRONG_AVG"
+
+
+CDC_X = [0, 1, 2, 2, 3, 4, 9]          # initial states of the CDC 2024 example
+
+
+@pytest.mark.parametrize("offsets,flaggers,final", [
+    ({0: 4.0, 4: 4.0, 2: -4.0}, {0, 2, 4}, 2.0),   # two values, every neighbour lied to: correct
+    ({2: 4.0}, {2}, 3.0),                          # only node 3 lied to: wrong, nobody honest blamed
+])
+def test_cdc2024_fig1_graph(offsets, flaggers, final):
+    g = paper.cdc2024_fig1()
+    assert not satisfies_assumption4(g, 1)
+    d = Algorithm3(f=1)
+    res = simulate(g, CDC_X, {6: Equivocate(3, offsets)}, d, steps=300)
+    assert {i for _, i, j, _ in d.log if i in res.normal and j == 6} == flaggers
+    assert {j for _, i, j, _ in d.log if i in res.normal} == {6}
+    assert np.allclose(res.r[-1, res.normal], final)
