@@ -9,7 +9,7 @@ Plan: FYP-I = working simulator and toolkit plus a seeded vulnerability proof of
 
 ## Code map
 - `rac_sim/`: graph, agent, attacks, detectors, alg2, alg3, sim, paper (graphs from the paper's figures).
-- `tests/`: run with `python -m pytest -m "not slow"` (143 passing at last run). On Windows use `python`, not `python3`.
+- `tests/`: run with `python -m pytest -m "not slow"` (147 passing at last run). On Windows use `python`, not `python3`.
 - `experiments/`: equivocation sweeps, ablation, literal Step 1a check (`literal_step1a.py`).
 - `run_demo*.py`, `draw_*.py`, `reproduce_paper.py`: figures. `literature.md`: literature check.
 - Alg 1 = averaging with recovery. Alg 2 = shared-noticeboard detection (undirected, f-total). Alg 3 = fully distributed detection (directed, f-local).
@@ -23,6 +23,7 @@ Questions for the supervisor are in the FYP Project doc `questions-for-abuzar.md
 ## Key findings so far
 - All Section VI experiments of the paper reproduce (close, not identical).
 - Equivocation (a liar that deceives only some out-neighbours) makes Alg 3 flag honest nodes: 425/425 single-victim runs, robust to grace 0/1/3/10, to switching off `can_verify` (decision 2) and to a literal Step 1a reading. `can_verify` is still needed: without it honest nodes flag each other on the paper's Fig. 6(a) graph. Broadcast (all neighbours lied to) is handled correctly.
+- Many-seed harness (`experiments/harness.py`, 300 random Assumption-4 graphs, 8/10/12 nodes, 3000 runs): no attacker and lie-to-all were 100% correct; lie to one out-neighbour gave false flags in 900/900; lie to some in 45% (42 to 49%). The attacker was flagged by some neighbour after 1 step in every attack run. In 87% of lie-to-one runs some honest node's estimate ends undefined. Random graphs are dense.
 - Wording to use: "Algorithm 3 misfires under equivocation", not a general vulnerability of detection-based consensus. Literature search found no direct prior work (see `literature.md`), but only abstracts of citing papers were screened and the CDC 2024 Byzantine paper is unread.
 
 ## Open items
@@ -30,7 +31,7 @@ Questions for the supervisor are in the FYP Project doc `questions-for-abuzar.md
 - Why only victim pair (1,2) on Fig 5b is CORRECT is untraced.
 - Read the full CDC 2024 paper by Yuan, Ishii and Wang on Byzantine average consensus (see `literature.md`). It may affect the novelty claim.
 - Citing papers screened via Semantic Scholar and Google Scholar (30 items, titles, abstracts or snippets only). No equivocation overlap seen apart from the unread CDC 2024 paper.
-- Next build steps: many-seed evaluation harness (time to detection, false flags, error), web demo, report writing, roles for Minaal and Hamza.
+- Next build steps: web demo, report writing, roles for Minaal and Hamza.
 
 ## Working rules
 - Do not overstate novelty. Lemma 1 of Alg 2 is the paper's own result, not ours.

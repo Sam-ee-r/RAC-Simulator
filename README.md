@@ -8,6 +8,8 @@ python -m pytest -q        # 125 tests (~75 s); add -m 'not slow' to skip the 30
 python run_demo.py         # Alg 1 with oracle detector -> demo.png
 python run_demo_alg2.py    # Alg 2 scenarios -> demo_alg2.png
 python run_demo_alg3.py    # Alg 3 collusion + grace ablation -> demo_alg3.png
+python experiments/harness.py       # many-seed evaluation (300 random graphs, ~2 min)
+python experiments/harness_plot.py  # -> experiments/harness.png
 python reproduce_paper.py  # every Section VI experiment on the paper's graphs -> paper_reproduction.png
 ```
 
