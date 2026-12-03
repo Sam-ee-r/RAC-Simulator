@@ -14,8 +14,8 @@ Plan: FYP-I = working simulator and toolkit plus a seeded vulnerability proof of
 - `run_demo*.py`, `draw_*.py`, `reproduce_paper.py`: figures. `literature.md`: literature check.
 - Alg 1 = averaging with recovery. Alg 2 = shared-noticeboard detection (undirected, f-total). Alg 3 = fully distributed detection (directed, f-local).
 
-## Our three Alg 3 interpretation decisions (awaiting supervisor confirmation)
-1. Accept a relayed value or ID once at least f+1 copies agree (paper says only "majority").
+## Our three Alg 3 interpretation decisions (1 confirmed by supervisor; 2 and 3 awaiting confirmation)
+1. Accept a relayed value or ID once at least f+1 copies agree (paper says only "majority"). Confirmed by supervisor, Dec 2026.
 2. "Faulty reporter" = relay whose report contradicts what node i knows; a missing report is blamed only if i `can_verify` it.
 3. "For the second time" = one-step grace: a mismatch must persist more than one step. Claims are judged against knowledge at the START of the step.
 Questions for the supervisor are in the FYP Project doc `questions-for-abuzar.md`.
