@@ -1,0 +1,105 @@
+"""Server logic, without the web layer."""
+import json
+
+import numpy as np
+import pytest
+from pydantic import ValidationError
+
+from rac_sim import Algorithm3, Equivocate, paper, simulate
+from webapp.backend import core
+from webapp.backend.models import CheckRequest, RunRequest
+
+
+def fig5b(recipients=None, algorithm=3, steps=120):
+    net = core.get_preset("paper-fig5b")["network"]
+    attackers = []
+    if recipients is not None:
+        attackers = [{"node": 5, "at": 3, "lie": 4.0, "recipients": recipients}]
+    return {"network": net, "algorithm": algorithm, "attackers": attackers, "steps": steps}
+
+
+OUTS = paper.fig5b().out_nbrs[5]
+
+
+@pytest.mark.parametrize("name", [p["name"] for p in core.list_presets() if p["name"] != "blank"])
+def test_every_preset_can_be_checked_and_run(name):
+    p = core.get_preset(name, seed=1)
+    req = RunRequest(network=p["network"], algorithm=p["algorithm"], steps=20)
+    assert core.check(req)["checks"]
+    json.dumps(core.run(req), allow_nan=False)
+
+
+def test_blank_preset_is_empty():
+    assert core.get_preset("blank")["network"]["nodes"] == []
+
+
+def test_random_preset_repeats_with_a_seed_and_passes_the_checks():
+    a, b = core.get_preset("random-8", 7), core.get_preset("random-8", 7)
+    assert a == b and a["seed"] == 7
+    assert core.check(CheckRequest(network=a["network"], algorithm=3))["verdict"] == "guaranteed"
+
+
+def test_run_gives_the_same_numbers_as_simulate():
+    out = core.run(RunRequest(**fig5b(OUTS[-1:])))
+    res = simulate(paper.fig5b(), [9, 7, 1, 3, 4, 6], {5: Equivocate(3, {OUTS[-1]: 4.0})},
+                   Algorithm3(f=1), steps=120)
+    got = np.array(out["estimates"], dtype=float)         # None becomes NaN
+    assert np.array_equal(got, np.where(np.isfinite(res.r), res.r, np.nan), equal_nan=True)
+    assert out["detected"][-1] == [sorted(s) for s in res.detected[-1]]
+    assert out["target"] == res.target
+
+
+def test_lie_to_all_is_handled_but_lie_to_one_accuses_honest_nodes():
+    everyone = core.run(RunRequest(**fig5b(OUTS)))["summary"]
+    assert everyone["honest_accused"] == [] and everyone["attackers_flagged"] == [5]
+    assert everyone["final_error"] < 1e-6
+    one = core.run(RunRequest(**fig5b(OUTS[-1:])))
+    assert one["summary"]["honest_accused"]
+    assert any(e["whom"] in one["summary"]["honest_accused"] and e["reason"] for e in one["log"])
+
+
+def test_check_warns_about_a_two_faced_attacker():
+    out = core.check(CheckRequest(**{k: v for k, v in fig5b(OUTS[-1:]).items() if k != "steps"}))
+    assert out["verdict"] == "outside"
+    assert any(c["name"].startswith("Same message") and c["passed"] is False for c in out["checks"])
+
+
+@pytest.mark.parametrize("algorithm,detector", [(1, "oracle"), (2, "alg2"), (3, "alg3")])
+def test_each_algorithm_runs_with_an_attacker(algorithm, detector):
+    out = core.run(RunRequest(**fig5b(OUTS, algorithm=algorithm)))
+    assert out["detector"] == detector and 5 in out["summary"]["attackers_flagged"]
+
+
+def test_undefined_estimates_become_null():
+    net = core.get_preset("paper-fig5b")["network"]
+    out = core.run(RunRequest(network=net, algorithm=3, steps=120,
+                              attackers=[{"node": 0, "at": 3, "lie": 4.0, "recipients": [1]}]))
+    assert None in out["estimates"][-1] and out["summary"]["final_error"] is None
+    json.dumps(out, allow_nan=False)
+
+
+def bad(**change):
+    body = fig5b(OUTS)
+    body.update(change)
+    return body
+
+
+@pytest.mark.parametrize("body", [
+    bad(network={"nodes": []}),
+    bad(network={"nodes": [{"value": 1}] * 31}, attackers=[]),
+    bad(network={"nodes": [{"value": 1}], "links": [[0, 0]]}, attackers=[]),
+    bad(network={"nodes": [{"value": 1}], "links": [[0, 3]]}, attackers=[]),
+    bad(network={"nodes": [{"value": float("nan")}]}, attackers=[]),
+    bad(attackers=[{"node": 9, "at": 3, "lie": 1, "recipients": [0]}]),
+    bad(attackers=[{"node": 5, "at": 3, "lie": 1, "recipients": []}]),
+    bad(attackers=[{"node": 5, "at": 3, "lie": 1, "recipients": [5]}]),
+    bad(attackers=[{"node": 5, "at": 3, "lie": 1, "recipients": OUTS}] * 2),
+    bad(network={"nodes": [{"value": 1}, {"value": 2}], "links": [[0, 1]]},
+        attackers=[{"node": 0, "at": 1, "lie": 1, "recipients": [1]},
+                   {"node": 1, "at": 1, "lie": 1, "recipients": [0]}]),
+    bad(steps=1001),
+    bad(algorithm=4),
+])
+def test_bad_input_is_rejected(body):
+    with pytest.raises(ValidationError):
+        RunRequest(**body)
