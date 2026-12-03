@@ -28,7 +28,6 @@ Questions for the supervisor are in the FYP Project doc `questions-for-abuzar.md
 ## Open items
 - Literal-mode Step 1b not tested. Eq. 8/9 undo formula never checked against the typeset paper.
 - Why only victim pair (1,2) on Fig 5b is CORRECT is untraced.
-- Known bug: `run_demo_alg2.py` panel 1 and `demo_alg2_networks.png` panel 1 use `E5`, not the paper's Fig 5a wheel (`paper.fig5a()`), and are mislabelled "paper's 5-node network". Fix and regenerate.
 - User to check the Google Scholar "cited by" list for arXiv:2405.18752.
 - Next build steps: many-seed evaluation harness (time to detection, false flags, error), web demo, report writing, roles for Minaal and Hamza.
 
