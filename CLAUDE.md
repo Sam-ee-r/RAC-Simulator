@@ -23,12 +23,13 @@ Questions for the supervisor are in the FYP Project doc `questions-for-abuzar.md
 ## Key findings so far
 - All Section VI experiments of the paper reproduce (close, not identical).
 - Equivocation (a liar that deceives only some out-neighbours) makes Alg 3 flag honest nodes: 425/425 single-victim runs, robust to grace 0/1/3/10, to switching off `can_verify` (decision 2) and to a literal Step 1a reading. `can_verify` is still needed: without it honest nodes flag each other on the paper's Fig. 6(a) graph. Broadcast (all neighbours lied to) is handled correctly.
-- Wording to use: "Algorithm 3 misfires under equivocation", not a general vulnerability of detection-based consensus. Literature search found no direct prior work (see `literature.md`), but the citation list was not checked.
+- Wording to use: "Algorithm 3 misfires under equivocation", not a general vulnerability of detection-based consensus. Literature search found no direct prior work (see `literature.md`), but only abstracts of citing papers were screened and the CDC 2024 Byzantine paper is unread.
 
 ## Open items
-- Literal-mode Step 1b not tested. Eq. 8/9 undo formula never checked against the typeset paper.
+- Literal-mode Step 1b not tested. Eq. 8, 9, 10 checked against the typeset arXiv PDF (3 Dec 2026): code matches. IEEE published version not compared.
 - Why only victim pair (1,2) on Fig 5b is CORRECT is untraced.
-- User to check the Google Scholar "cited by" list for arXiv:2405.18752.
+- Read the full CDC 2024 paper by Yuan, Ishii and Wang on Byzantine average consensus (see `literature.md`). It may affect the novelty claim.
+- Citing papers screened via Semantic Scholar (25, abstracts only). User to compare with Google Scholar "cited by".
 - Next build steps: many-seed evaluation harness (time to detection, false flags, error), web demo, report writing, roles for Minaal and Hamza.
 
 ## Working rules

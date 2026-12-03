@@ -42,7 +42,7 @@ python reproduce_paper.py  # every Section VI experiment on the paper's graphs -
    Claims in Phi_j[k-1] are judged against what i knew at the START of step k. Without that, or with grace=0, honest nodes get flagged (see test_grace_period_is_needed and demo_alg3.png).
 6. Alg 2 Step 2 is slightly stricter than the paper's wording: the reported ID set must equal j's trusted in-neighbors plus j (missing IDs are flagged too, since Step 4 needs them).
 7. Float checks use a relative tolerance of 1e-9. No false positives in 25 random graphs over 2000 steps, but this tolerance is a candidate attack surface for the vulnerability PoC.
-3. Eq. 8/9 ambiguity: the PDF text extraction gave two forms for Case 1. The code sums over trusted in-neighbors only (Eq. 8) and then subtracts the detected neighbor's cumulative inflow `delta_ij[k-1]` (Eq. 9). Summing over all neighbors AND subtracting would double count. Check against the typeset paper.
+3. Eq. 8/9 resolved: checked against the typeset arXiv PDF. Eq. 8 sums over trusted in-neighbors, Eq. 9 subtracts `delta_ij[k-1]` once for newly detected ones, matching `agent.py`. The Algorithm 1 listing (sum over all, detected values set to 0) is algebraically the same.
 4. `y` and `z` can go negative or `z` near 0 right after a recovery step. `Agent.estimate` returns NaN if `|z| < 1e-12`.
 8. Graphs satisfying both Assumption 4 (f=1) and admitting a 1-local colluding pair are rare among random digraphs (~6 in 130k samples at n=10-14). The three found are saved in tests/data/.
 9. Alg 3 only blames j for a MISSING detection of m if j can verify everything m reports (`can_verify`). Needed to match the paper's Fig. 6(a): on the graph violating Assumption 4, honest nodes must not flag each other.
