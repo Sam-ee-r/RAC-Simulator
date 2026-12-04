@@ -1,0 +1,8 @@
+{
+  "detail": [
+    {
+      "loc": ["body"],
+      "msg": "Value error, attacker 6 starts at step 3, too late for a 3-step run (use 2 or less)"
+    }
+  ]
+}

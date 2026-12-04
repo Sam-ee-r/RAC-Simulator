@@ -3,11 +3,13 @@ import json
 
 import numpy as np
 import pytest
-from pydantic import ValidationError
 
-from rac_sim import Algorithm3, Equivocate, paper, simulate
-from webapp.backend import core
-from webapp.backend.models import CheckRequest, RunRequest
+pytest.importorskip("pydantic")                      # see webapp/requirements.txt
+from pydantic import ValidationError                  # noqa: E402
+
+from rac_sim import Algorithm3, Equivocate, paper, simulate    # noqa: E402
+from webapp.backend import core                       # noqa: E402
+from webapp.backend.models import CheckRequest, RunRequest    # noqa: E402
 
 
 def fig5b(recipients=None, algorithm=3, steps=120):
@@ -98,8 +100,83 @@ def bad(**change):
         attackers=[{"node": 0, "at": 1, "lie": 1, "recipients": [1]},
                    {"node": 1, "at": 1, "lie": 1, "recipients": [0]}]),
     bad(steps=1001),
+    bad(steps=0),
     bad(algorithm=4),
+    bad(attackers=[{"node": 5, "at": 3, "lie": 0, "recipients": OUTS}]),
+    bad(attackers=[{"node": 5, "at": 120, "lie": 1, "recipients": OUTS}]),     # steps is 120
+    bad(attackers=[{"node": 5, "at": -1, "lie": 1, "recipients": OUTS}]),
+    bad(attackers=[{"node": 5, "at": 3, "lie": 1.1e6, "recipients": OUTS}]),
+    bad(network={"nodes": [{"value": -1.1e6}]}, attackers=[]),
+    bad(network={"nodes": [{"value": 1}], "f": 6}, attackers=[]),
+    bad(network={"nodes": [{"value": 1}], "f": -1}, attackers=[]),
+    bad(network={"nodes": [{"value": 1, "colour": "red"}]}, attackers=[]),
 ])
 def test_bad_input_is_rejected(body):
     with pytest.raises(ValidationError):
         RunRequest(**body)
+
+
+@pytest.mark.parametrize("at", [0, 119])
+def test_first_and_last_allowed_start_step_reach_the_neighbours(at):
+    body = fig5b(OUTS)
+    body["attackers"][0]["at"] = at
+    assert core.run(RunRequest(**body))["summary"]["attackers_flagged"] == [5]
+
+
+def test_check_has_no_steps_so_any_start_step_is_accepted():
+    attacker = {"node": 5, "at": 1000, "lie": 1.0, "recipients": OUTS}
+    assert CheckRequest(network=core.get_preset("paper-fig5b")["network"], algorithm=3,
+                        attackers=[attacker])
+
+
+def test_reply_field_names():
+    """The page depends on these. Change them only together with the frontend."""
+    out = core.run(RunRequest(**fig5b(OUTS[-1:])))
+    assert set(out) == {"detector", "steps", "normal", "attackers", "target", "estimates",
+                        "detected", "log", "summary"}
+    assert set(out["summary"]) == {"honest_accused", "attackers_flagged", "final_error"}
+    assert set(out["log"][0]) == {"step", "by", "whom", "reason"}
+    body = fig5b(OUTS)
+    del body["steps"]
+    checked = core.check(CheckRequest(**body))
+    assert set(checked) == {"verdict", "checks"}
+    assert set(checked["checks"][0]) == {"name", "passed", "detail"}
+
+
+def test_rows_are_steps_plus_one():
+    out = core.run(RunRequest(**fig5b(OUTS, steps=7)))
+    assert out["steps"] == 7 and len(out["estimates"]) == len(out["detected"]) == 8
+    assert out["estimates"][0] == [9, 7, 1, 3, 4, 6] and out["detected"][0] == [[]] * 6
+
+
+def test_steps_default_to_200():
+    assert RunRequest(network={"nodes": [{"value": 1}]}, algorithm=1).steps == 200
+
+
+def flagged_pairs(out):
+    return {(i, j) for i, row in enumerate(out["detected"][-1]) for j in row}
+
+
+def test_log_can_hold_accusations_made_by_an_attacker():
+    out = core.run(RunRequest(**fig5b([0])))
+    assert any(e["by"] in out["attackers"] for e in out["log"])
+    by_normals = {j for i, j in flagged_pairs(out) if i in out["normal"]}
+    assert out["summary"]["honest_accused"] == sorted(by_normals & set(out["normal"]))
+
+
+def test_oracle_detections_have_no_log_entry():
+    out = core.run(RunRequest(**fig5b(OUTS, algorithm=1)))
+    assert flagged_pairs(out) and out["log"] == []
+
+
+def test_alg2_shared_detections_are_logged_only_by_the_node_that_found_them():
+    out = core.run(RunRequest(**fig5b(OUTS[-1:], algorithm=2)))
+    logged = {(e["by"], e["whom"]) for e in out["log"]}
+    assert logged and flagged_pairs(out) - logged
+
+
+def test_check_says_unverified_above_20_nodes():
+    p = core.get_preset("paper-fig11")
+    out = core.check(CheckRequest(network=p["network"], algorithm=3))
+    assert out["verdict"] == "unverified"
+    assert any(c["passed"] is None for c in out["checks"])

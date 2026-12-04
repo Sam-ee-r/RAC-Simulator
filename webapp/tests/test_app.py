@@ -45,3 +45,27 @@ def test_non_finite_number_is_rejected():
 
 def test_other_host_names_are_refused():
     assert client.get("/api/presets", headers={"host": "example.com"}).status_code == 400
+
+
+@pytest.mark.parametrize("change,words", [({"lie": 0}, "lie of 0"), ({"at": 60}, "too late")])
+def test_new_attacker_rules_give_422_with_a_reason(change, words):
+    request = body()                                    # 60 steps
+    request["attackers"][0].update(change)
+    reply = client.post("/api/run", json=request)
+    assert reply.status_code == 422 and words in reply.json()["detail"][0]["msg"]
+
+
+def test_422_detail_is_a_list_of_loc_and_msg():
+    for reply in (client.post("/api/check", json=body()),          # check takes no "steps"
+                  client.get("/api/presets/random-8?seed=x"),
+                  client.post("/api/run", content="{", headers={"content-type": "application/json"})):
+        assert reply.status_code == 422
+        assert all(set(d) == {"loc", "msg"} for d in reply.json()["detail"])
+
+
+def test_the_built_page_is_served_next_to_the_api(tmp_path):
+    (tmp_path / "index.html").write_text("<h1>page</h1>")
+    both = TestClient(create_app(static_dir=str(tmp_path)))
+    assert "page" in both.get("/").text
+    assert both.get("/api/presets").status_code == 200
+    assert both.get("/api/nope").status_code == 404

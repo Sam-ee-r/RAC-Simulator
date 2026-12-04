@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 MAX_NODES = 30
 MAX_STEPS = 1000
@@ -47,6 +47,13 @@ class Attacker(Strict):
     lie: float = number()
     recipients: list[int] = Field(min_length=1)
 
+    @field_validator("lie")
+    @classmethod
+    def lie_is_not_zero(cls, v):
+        if v == 0:
+            raise ValueError("a lie of 0 changes nothing; use another size")
+        return v
+
 
 class CheckRequest(Strict):
     network: Network
@@ -74,3 +81,12 @@ class CheckRequest(Strict):
 
 class RunRequest(CheckRequest):
     steps: int = Field(default=200, ge=1, le=MAX_STEPS)
+
+    @model_validator(mode="after")
+    def attacks_happen_during_the_run(self):
+        # the message sent at step `at` is read at step at+1
+        for a in self.attackers:
+            if a.at >= self.steps:
+                raise ValueError(f"attacker {a.node + 1} starts at step {a.at}, too late for a "
+                                 f"{self.steps}-step run (use {self.steps - 1} or less)")
+        return self

@@ -1,0 +1,30 @@
+{
+  "verdict": "outside",
+  "checks": [
+    {
+      "name": "Assumption 4 (Thm. 1a)",
+      "passed": true,
+      "detail": "every node can verify the nodes it must judge"
+    },
+    {
+      "name": "2-strongly connected (Thm. 1b)",
+      "passed": true,
+      "detail": "stays strongly connected after removing any 1-local set"
+    },
+    {
+      "name": "Attacker limit (f-local)",
+      "passed": true,
+      "detail": "no normal node hears more than 1 attackers"
+    },
+    {
+      "name": "Normal nodes stay connected",
+      "passed": true,
+      "detail": "yes, once attackers are removed"
+    },
+    {
+      "name": "Same message to all (malicious model)",
+      "passed": false,
+      "detail": "node(s) 6 send different messages to different neighbours (Byzantine; the paper does not cover this)"
+    }
+  ]
+}
