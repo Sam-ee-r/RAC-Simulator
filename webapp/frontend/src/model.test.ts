@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chartRows, drawnLinks, honestAccusations, inputProblem, nodeState, out, undefinedFrom, valueRange } from './model'
+import { chartRows, drawnLinks, honestAccusations, inputProblem, nodeState, out, seenBy, twoFaced, undefinedFrom, valueRange } from './model'
 import type { Network, RunReply } from './types'
 
 const net: Network = {
@@ -26,6 +26,19 @@ describe('node state', () => {
     expect(nodeState(2, 0, [2], run)).toBe('attacker')
     expect(nodeState(2, 1, [2], run)).toBe('caught')
     expect(nodeState(2, 0, [2], null)).toBe('attacker')
+  })
+  it('shows an undefined estimate unless the node is accused', () => {
+    expect(nodeState(1, 2, [], { ...run, detected: run.detected.map((row) => row.map(() => [])) })).toBe('undefined')
+    expect(nodeState(1, 2, [2], run)).toBe('accused')
+  })
+  it('shows what one node believes', () => {
+    expect(seenBy(1, 2, 1, [2], run)).toBe('caught')      // node 2 has detected the attacker
+    expect(seenBy(0, 2, 1, [2], run)).toBe('normal')      // node 1 has not, so it looks normal
+    expect(seenBy(0, 1, 2, [2], run)).toBe('accused')
+  })
+  it('recognises a two-faced attacker', () => {
+    expect(twoFaced(net, { node: 1, at: 1, lie: 1, recipients: [2] })).toEqual({ lied: [2], told: [0] })
+    expect(twoFaced(net, { node: 1, at: 1, lie: 1, recipients: [0, 2] })).toBeNull()
   })
   it('marks a normal node accused only when a normal node flags it', () => {
     expect(nodeState(0, 2, [2], run)).toBe('normal')   // only the attacker flagged node 0

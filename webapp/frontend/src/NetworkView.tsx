@@ -1,41 +1,55 @@
 import { Background, BackgroundVariant, Controls, Handle, NodeToolbar, Position, ReactFlow, type Edge, type EdgeProps, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Tool } from './edit'
 import { plainReason } from './insights'
-import { drawnLinks, fmt, nodeState, STATE, type NodeState } from './model'
+import { drawnLinks, fmt, nodeState, seenBy, STATE, type NodeState } from './model'
 import type { LogEntry, Network, RunReply } from './types'
 
 const R = 24                                            // node radius
+const CANVAS = '#08090b'
 
-type CircleData = { label: number; text: string; state: NodeState; selected: boolean; brief: boolean
-  menu: null | { attacker: boolean; canAttack: boolean; below: boolean; toggle: () => void } }
+type CircleData = { label: number; text: string; state: NodeState; selected: boolean; brief: boolean; dim: boolean
+  viewer: boolean; split: number | null; card: ReactNode; cardLeft: boolean; cardUp: boolean }
 type Point = { x: number; y: number }
 type LinkData = { a: Point; b: Point; both: boolean; reason?: string; faded?: number }
 
+/** Outer ring of a two-faced attacker: red for the share of neighbours lied to, blue for the rest. */
+function SplitRing({ lied }: { lied: number }) {
+  const r = R + 6, c = 2 * Math.PI * r, gap = 3
+  const red = Math.max(lied * c - gap, 2), blue = Math.max((1 - lied) * c - gap, 2)
+  return (
+    <svg className="pointer-events-none absolute" width={2 * r + 6} height={2 * r + 6} style={{ left: -9, top: -9 }} aria-hidden="true">
+      <g transform={`rotate(-90 ${r + 3} ${r + 3})`} fill="none" strokeWidth={3} strokeLinecap="round">
+        <circle cx={r + 3} cy={r + 3} r={r} stroke={STATE.attacker.colour} strokeDasharray={`${red} ${c - red}`} />
+        <circle cx={r + 3} cy={r + 3} r={r} stroke={STATE.normal.colour} strokeDasharray={`${blue} ${c - blue}`} strokeDashoffset={-(lied * c)} />
+      </g>
+    </svg>
+  )
+}
+
 function Circle({ data }: NodeProps<Node<CircleData>>) {
   const s = STATE[data.state]
-  const filled = data.state !== 'normal'
+  const filled = data.state === 'attacker' || data.state === 'caught' || data.state === 'accused'
+  const ring = data.selected ? `0 0 0 ${data.split !== null ? 12 : 3}px ${CANVAS}, 0 0 0 ${data.split !== null ? 14 : 5}px #2dd4bf` : undefined
   return (
     <div title={`Node ${data.label}: ${s.label}. ${data.text}`}
-      className="relative flex flex-col items-center justify-center rounded-full border-[3px] leading-tight"
-      style={{ width: 2 * R, height: 2 * R, borderColor: s.colour, cursor: 'pointer',
-        background: filled ? s.colour : '#08090b', color: filled ? '#0a0b0d' : '#e6e8eb',
-        boxShadow: data.selected ? '0 0 0 3px #08090b, 0 0 0 5px #2dd4bf' : undefined }}>
-      {data.menu && (
-        <NodeToolbar isVisible position={data.menu.below ? Position.Bottom : Position.Top} offset={10}>
-          <button className="btn-on whitespace-nowrap bg-[#0e2a27] shadow-[0_8px_24px_rgb(0_0_0/0.45)]" disabled={!data.menu.attacker && !data.menu.canAttack}
-            title={!data.menu.attacker && !data.menu.canAttack ? 'This node sends to nobody, so it cannot lie' : 'Key: A'}
-            onClick={(e) => { e.stopPropagation(); data.menu!.toggle() }}>
-            {data.menu.attacker ? 'Remove attacker' : data.menu.canAttack ? 'Make attacker' : 'No outgoing links'}
-          </button>
+      className="relative flex flex-col items-center justify-center rounded-full leading-tight transition-[opacity,background-color,border-color] duration-200"
+      style={{ width: 2 * R, height: 2 * R, cursor: 'pointer', opacity: data.dim ? 0.3 : 1,
+        border: `3px ${data.state === 'undefined' ? 'dashed' : 'solid'} ${s.colour}`,
+        background: filled ? s.colour : CANVAS, color: filled ? '#0a0b0d' : data.state === 'undefined' ? '#9aa1ab' : '#e6e8eb',
+        outline: data.viewer ? '2px dashed #2dd4bf' : undefined, outlineOffset: data.viewer ? 5 : undefined, boxShadow: ring }}>
+      {data.split !== null && <SplitRing lied={data.split} />}
+      {data.card && (
+        <NodeToolbar isVisible position={data.cardLeft ? Position.Left : Position.Right} align={data.cardUp ? 'end' : 'start'} offset={data.split !== null ? 22 : 14}>
+          {data.card}
         </NodeToolbar>
       )}
       <Handle type="target" position={Position.Top} />
       <span className="font-mono text-sm font-medium">{data.label}</span>
       {!data.brief && <span className="font-mono text-[11px] opacity-80">{data.text}</span>}
       {s.mark && (
-        <span className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full border-2 bg-[#08090b] font-mono text-xs font-medium"
-          style={{ borderColor: s.colour, color: s.colour }}>{s.mark}</span>
+        <span className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full border-2 font-mono text-xs font-medium"
+          style={{ borderColor: s.colour, color: s.colour, background: CANVAS }}>{s.mark}</span>
       )}
       <Handle type="source" position={Position.Bottom} />
     </div>
@@ -53,7 +67,7 @@ function Arrow({ data }: EdgeProps<Edge<LinkData>>) {
     const len = Math.hypot(q.x - p.x, q.y - p.y) || 1
     return { x: p.x + ((q.x - p.x) / len) * d, y: p.y + ((q.y - p.y) / len) * d }
   }
-  const start = toward(a, c, R), end = toward(b, c, R)
+  const start = toward(a, c, R + 2), end = toward(b, c, R + 2)
   const head = (tip: Point, from: Point) => {
     const base = toward(tip, from, 10)
     const len = Math.hypot(tip.x - from.x, tip.y - from.y) || 1
@@ -63,7 +77,7 @@ function Arrow({ data }: EdgeProps<Edge<LinkData>>) {
   const path = `M${start.x},${start.y} Q${c.x},${c.y} ${end.x},${end.y}`
   const colour = accusation ? '#ffbf47' : '#4a5260'
   return (
-    <g opacity={faded}>
+    <g opacity={faded} style={{ transition: 'opacity 200ms' }}>
       {accusation && <title>{reason}</title>}
       <path d={path} fill="none" stroke={colour} strokeWidth={accusation ? 2.5 : 1.3} strokeDasharray={accusation ? '6 4' : undefined} />
       {accusation && <path d={path} fill="none" stroke="transparent" strokeWidth={12} style={{ pointerEvents: 'stroke' }} />}
@@ -75,7 +89,7 @@ function Arrow({ data }: EdgeProps<Edge<LinkData>>) {
   )
 }
 
-const FIT = { padding: 0.12, maxZoom: 1.3 }
+const FIT = { padding: 0.14, maxZoom: 1.3 }
 const LABELS = { 'node.a11yDescription.default': 'Press Enter or Space to use the current tool on this node.',
   'node.a11yDescription.keyboardDisabled': 'Press Enter or Space to use the current tool on this node.' }
 const nodeTypes = { circle: Circle }
@@ -84,20 +98,23 @@ const edgeTypes = { arrow: Arrow }
 interface Props {
   network: Network
   attackers: number[]
+  /** share of out-neighbours lied to, for attackers that lie to only some of them */
+  splits: Record<number, number>
   run: RunReply | null
   step: number
   selected: number | null
+  viewAs: number | null
   tool: Tool
   accusations: LogEntry[]
+  card: ReactNode
   onMoveStart: () => void
-  onToggleAttacker: (node: number) => void
   onNode: (node: number) => void
   onPane: (x: number, y: number) => void
   onLink: (a: number, b: number) => void
   onMove: (node: number, x: number, y: number) => void
 }
 
-export default function NetworkView({ network, attackers, run, step, selected, tool, accusations: shown, onToggleAttacker, onMoveStart, onNode, onPane, onLink, onMove }: Props) {
+export default function NetworkView({ network, attackers, splits, run, step, selected, viewAs, tool, accusations: shown, card, onMoveStart, onNode, onPane, onLink, onMove }: Props) {
   const flow = useRef<ReactFlowInstance<Node<CircleData>, Edge<LinkData>> | null>(null)
   // fit once for a loaded network; a blank canvas must not jump when its first node appears
   const [fit] = useState(() => network.nodes.length > 0)
@@ -114,27 +131,30 @@ export default function NetworkView({ network, attackers, run, step, selected, t
   }, [fit])
   const at = (i: number) => ({ x: network.nodes[i].x, y: network.nodes[i].y })
   const dense = network.nodes.length > 16
-  // the button opens towards the middle of the network, so it is not cut off at an edge
+  // the card opens towards the middle of the network, so it covers fewer nodes
+  const xs = network.nodes.map((n) => n.x)
+  const middle = (Math.min(...xs) + Math.max(...xs)) / 2
   const ys = network.nodes.map((n) => n.y)
-  const middle = (Math.min(...ys) + Math.max(...ys)) / 2
+  const middleY = (Math.min(...ys) + Math.max(...ys)) / 2
+  const viewing = viewAs !== null && run !== null
+  const hears = new Set(viewing ? network.links.filter(([, b]) => b === viewAs).map(([a]) => a) : [])
+  const state = (i: number) => (viewing ? seenBy(viewAs, i, step, attackers, run) : nodeState(i, step, attackers, run))
   const text = (i: number) => run && run.estimates[step][i] === null ? 'undef.' : fmt(run ? run.estimates[step][i] : network.nodes[i].value)
   const nodes: Node<CircleData>[] = network.nodes.map((n, i) => ({
     id: String(i), type: 'circle', position: { x: n.x, y: n.y },
-    ariaLabel: `Node ${i + 1}, ${STATE[nodeState(i, step, attackers, run)].label}, value ${text(i)}`,
+    ariaLabel: `Node ${i + 1}, ${STATE[state(i)].label}${viewing && i !== viewAs ? ` as seen by node ${viewAs + 1}` : ''}, value ${text(i)}`,
     width: 2 * R, height: 2 * R,
-    data: { label: i + 1, state: nodeState(i, step, attackers, run), selected: selected === i,
-      brief: dense && selected !== i, text: text(i),
-      menu: tool === 'select' && selected === i ? {
-        attacker: attackers.includes(i), canAttack: network.links.some(([from]) => from === i),
-        below: n.y <= middle, toggle: () => onToggleAttacker(i),
-      } : null },
+    data: { label: i + 1, state: state(i), selected: selected === i, brief: dense && selected !== i, text: text(i),
+      dim: viewing && i !== viewAs && !hears.has(i), viewer: viewing && i === viewAs,
+      split: viewing ? null : splits[i] ?? null, card: selected === i ? card : null, cardLeft: n.x > middle, cardUp: n.y > middleY },
   }))
   const links: Edge<LinkData>[] = drawnLinks(network.links).map((l) => ({
     id: `l${l.from}-${l.to}`, type: 'arrow', source: String(l.from), target: String(l.to),
     data: { a: at(l.from), b: at(l.to), both: l.both,
-      faded: selected !== null ? (l.from === selected || l.to === selected ? 1 : 0.15) : dense ? 0.45 : 1 },
+      faded: viewing ? (l.to === viewAs || (l.both && l.from === viewAs) ? 1 : 0.1)
+        : selected !== null ? (l.from === selected || l.to === selected ? 1 : 0.15) : dense ? 0.45 : 1 },
   }))
-  const accusations: Edge<LinkData>[] = (run ? shown : []).map((e) => ({
+  const accusations: Edge<LinkData>[] = (run ? shown : []).filter((e) => !viewing || e.by === viewAs).map((e) => ({
     id: `f${e.by}-${e.whom}`, type: 'arrow', source: String(e.by), target: String(e.whom), zIndex: 1,
     data: { a: at(e.by), b: at(e.whom), both: false,
       reason: `Step ${e.step}: node ${e.by + 1} accused node ${e.whom + 1} because ${plainReason(e.reason)}` },
@@ -160,7 +180,7 @@ export default function NetworkView({ network, attackers, run, step, selected, t
         if (p) onPane(p.x, p.y)
       }}>
       <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="#262a31" />
-      <Controls showInteractive={false} />
+      <Controls showInteractive={false} position="top-right" />
     </ReactFlow>
     </div>
   )

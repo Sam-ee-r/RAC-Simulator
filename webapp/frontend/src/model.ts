@@ -3,17 +3,18 @@ import type { Attacker, LogEntry, Network, RunReply } from './types'
 
 export const MAX_STEPS = 1000
 
-export type NodeState = 'normal' | 'attacker' | 'caught' | 'accused'
+export type NodeState = 'normal' | 'attacker' | 'caught' | 'accused' | 'undefined'
 
 export const STATE: Record<NodeState, { label: string; colour: string; mark: string }> = {
   normal: { label: 'Normal', colour: '#5aa9ff', mark: '' },
   attacker: { label: 'Attacker', colour: '#ff6b5e', mark: 'A' },
   caught: { label: 'Attacker detected', colour: '#ff6b5e', mark: '✕' },
   accused: { label: 'Honest node accused', colour: '#ffbf47', mark: '!' },
+  undefined: { label: 'Estimate undefined', colour: '#8b93a0', mark: '?' },
 }
 
 /** Line style in the chart, so states differ by more than colour. */
-export const LINE: Record<NodeState, string | undefined> = { normal: undefined, attacker: '5 3', caught: '5 3', accused: '10 3 2 3' }
+export const LINE: Record<NodeState, string | undefined> = { normal: undefined, attacker: '5 3', caught: '5 3', accused: '10 3 2 3', undefined: '2 3' }
 
 export const out = (net: Network, node: number) =>
   net.links.filter(([a]) => a === node).map(([, b]) => b).sort((a, b) => a - b)
@@ -23,7 +24,25 @@ export function nodeState(i: number, step: number, attackers: number[], run: Run
   const liar = attackers.includes(i)
   const flagged = run !== null && run.normal.some((j) => j !== i && run.detected[step][j].includes(i))
   if (liar) return flagged ? 'caught' : 'attacker'
-  return flagged ? 'accused' : 'normal'
+  if (flagged) return 'accused'
+  return run !== null && run.estimates[step][i] === null ? 'undefined' : 'normal'
+}
+
+/**
+ * What node `viewer` believes about node i at this step: only its own detections count, so an
+ * attacker it has not detected looks normal to it. The viewer itself is shown as it really is.
+ */
+export function seenBy(viewer: number, i: number, step: number, attackers: number[], run: RunReply): NodeState {
+  if (i === viewer) return nodeState(i, step, attackers, run)
+  if (!run.detected[step][viewer].includes(i)) return 'normal'
+  return attackers.includes(i) ? 'caught' : 'accused'
+}
+
+/** Truth and lie recipients of an attacker that lies to only some of its out-neighbours. */
+export function twoFaced(net: Network, attacker: Attacker) {
+  const all = out(net, attacker.node)
+  const lied = all.filter((r) => attacker.recipients.includes(r))
+  return lied.length > 0 && lied.length < all.length ? { lied, told: all.filter((r) => !lied.includes(r)) } : null
 }
 
 /** First accusation of each (normal node, by normal node) pair up to this step. */

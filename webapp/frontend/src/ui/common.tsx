@@ -7,10 +7,11 @@ export const names = (ids: number[]) => ids.map((i) => i + 1).join(', ') || 'non
 /** A small node symbol, the same circle as in the drawing. */
 export function Dot({ state, size = 16 }: { state: NodeState; size?: number }) {
   const s = STATE[state]
-  const filled = state !== 'normal'
+  const filled = state === 'attacker' || state === 'caught' || state === 'accused'
   return (
     <span className="inline-flex shrink-0 items-center justify-center rounded-full border-2 font-mono text-[9px] font-medium"
-      style={{ width: size, height: size, borderColor: s.colour, background: filled ? s.colour : 'transparent', color: '#0a0b0d' }}>{s.mark}</span>
+      style={{ width: size, height: size, borderColor: s.colour, borderStyle: state === 'undefined' ? 'dashed' : 'solid',
+        background: filled ? s.colour : 'transparent', color: filled ? '#0a0b0d' : s.colour }}>{state === 'undefined' ? '' : s.mark}</span>
   )
 }
 

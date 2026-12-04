@@ -7,7 +7,7 @@ import { conditions } from './conditions'
 import { accusationsCsv, download, estimatesCsv, fileStem, resultJson, svgText } from './export'
 import { change, redo, start, undo, type History } from './history'
 import { arrows, landmarks, verdict } from './insights'
-import { findProblem, inputProblem, MAX_STEPS, out } from './model'
+import { findProblem, inputProblem, MAX_STEPS, out, twoFaced } from './model'
 import { loadRuns, saveRuns } from './store'
 import type { CheckReply, PresetName, RunReply } from './types'
 import Canvas, { TOOLS } from './ui/Canvas'
@@ -18,6 +18,7 @@ import Inspector from './ui/Inspector'
 import LeftPanel, { type Tab } from './ui/LeftPanel'
 import { type Run } from './ui/runs'
 import RunsPanel from './ui/RunsPanel'
+import NodeCard from './ui/NodeCard'
 import Timeline from './ui/Timeline'
 
 /** view changes when a different network is loaded, so the drawing refits (also on undo). */
@@ -60,6 +61,7 @@ export default function App() {
   const [step, setStep] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [allArrows, setAllArrows] = useState(false)
+  const [viewAs, setViewAs] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [down, setDown] = useState(false)
@@ -161,7 +163,7 @@ export default function App() {
     ])
     return { id: ++runIds.current, experiment: e, result, check: paper, ranAt: new Date().toISOString() }
   }
-  const show = (r: Run) => { setActiveId(r.id); setStep(opening(r.result)); setPlaying(false) }
+  const show = (r: Run) => { setActiveId(r.id); setStep(opening(r.result)); setPlaying(false); setViewAs(null) }
 
   async function run(what: Experiment = exp) {
     if (inputProblem(what.network, what.attackers, what.steps) || busy) return
@@ -241,6 +243,7 @@ export default function App() {
     if (guide || comparing) return
     const mod = e.metaKey || e.ctrlKey
     if (mod && e.key === 'Enter') { e.preventDefault(); run(); return }
+    if (e.key === 'Escape') { setTool('select'); setSelected(null); setViewAs(null); return }
     if (e.target instanceof Element && e.target.closest('input, select, textarea')) return
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) goForward(); else goBack(); return }
     if (mod || e.altKey) return
@@ -251,7 +254,6 @@ export default function App() {
       }
       if (e.key === ' ') { e.preventDefault(); togglePlay(); return }
     }
-    if (e.key === 'Escape') { setTool('select'); setSelected(null) }
     if (e.key.toLowerCase() === 'a' && node !== null) { toggleAttacker(node); return }
     const t = TOOLS.find((x) => x.key.toLowerCase() === e.key.toLowerCase())
     if (t) setTool(t.tool)
@@ -364,8 +366,16 @@ export default function App() {
             <div className="h-[460px] shrink-0 lg:h-auto lg:min-h-[300px] lg:flex-[1.6] lg:shrink">
               <Canvas view={view} network={network} attackers={attackerIds} run={shown} step={shownStep} selected={node}
                 tool={tool} twoWay={twoWay} from={from} check={check} accusations={shown ? arrows(shown, shownStep, node, allArrows) : []}
-                setTool={setTool} setTwoWay={setTwoWay} onNode={onNode} onPane={onPane} onGuide={() => setGuide(true)} onToggleAttacker={toggleAttacker}
-                onStart={loadPreset}
+                setTool={setTool} setTwoWay={setTwoWay} onNode={onNode} onPane={onPane} onGuide={() => setGuide(true)}
+                onStart={loadPreset} viewAs={shown ? viewAs : null} setViewAs={setViewAs}
+                splits={Object.fromEntries(attackers.flatMap((a) => {
+                  const two = twoFaced(network, a)
+                  return two ? [[a.node, two.lied.length / (two.lied.length + two.told.length)]] : []
+                }))}
+                card={node === null ? null : (
+                  <NodeCard exp={exp} node={node} run={shown} step={shownStep} onChange={edit} onToggleAttacker={toggleAttacker}
+                    onDelete={deleteNode} onRemoveLink={(a, b) => apply(removeLink(draft, a, b))} onClose={() => setSelected(null)} />
+                )}
                 onLink={(a, b) => { if (tool === 'delete') apply(removeLink(draft, a, b)) }}
                 onMoveStart={() => { drags.current++ }}
                 onMove={(i, x, y) => apply({ network: moveNode(network, i, x, y), attackers }, `drag-${drags.current}`)} />
@@ -380,10 +390,8 @@ export default function App() {
             )}
           </main>
           {!focus && (
-            <Inspector exp={exp} active={active} stale={stale} step={shownStep} selected={node} onStep={step_}
-              onChange={edit} onToggleAttacker={toggleAttacker} onDelete={deleteNode}
-              onRestore={() => active && replace(active.experiment, true)} onMoreSteps={moreSteps}
-              onRemoveLink={(a, b) => apply(removeLink(draft, a, b))} onExport={exportRun} />
+            <Inspector active={active} stale={stale} step={shownStep} onStep={step_}
+              onRestore={() => active && replace(active.experiment, true)} onMoreSteps={moreSteps} onExport={exportRun} />
           )}
         </div>
       </div>
