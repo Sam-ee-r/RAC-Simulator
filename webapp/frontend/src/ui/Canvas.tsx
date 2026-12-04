@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { MAX_NODES, type Tool } from '../edit'
 import { STATE, type NodeState } from '../model'
 import NetworkView from '../NetworkView'
-import type { CheckReply, LogEntry, Network, RunReply } from '../types'
+import type { Attacker, CheckReply, LogEntry, Network, RunReply } from '../types'
 import { Dot } from './common'
 
 export const TOOLS: { tool: Tool; label: string; key: string; Icon: typeof MousePointer2 }[] = [
@@ -18,7 +18,7 @@ interface Props {
   onNode: (i: number) => void; onPane: (x: number, y: number) => void; onLink: (a: number, b: number) => void
   onMove: (i: number, x: number, y: number) => void; onMoveStart: () => void; onGuide: () => void
   onStart: (preset: string) => void
-  splits: Record<number, number>; card: ReactNode; viewAs: number | null; setViewAs: (n: number | null) => void
+  splits: Record<number, number>; liars: Attacker[]; travel: number; card: ReactNode; viewAs: number | null; setViewAs: (n: number | null) => void
 }
 
 export default function Canvas(p: Props) {
@@ -75,7 +75,7 @@ export default function Canvas(p: Props) {
         </div>
       </div>
       <div className="relative min-h-0 flex-1">
-        <NetworkView key={p.view} network={p.network} attackers={p.attackers} splits={p.splits} run={p.run} step={p.step}
+        <NetworkView key={p.view} network={p.network} attackers={p.attackers} splits={p.splits} liars={p.liars} travel={p.travel} run={p.run} step={p.step}
           selected={p.tool === 'link' ? p.from : p.selected} viewAs={p.run ? p.viewAs : null} tool={p.tool} accusations={p.accusations}
           card={p.tool === 'select' ? p.card : null}
           onNode={p.onNode} onPane={p.onPane} onLink={p.onLink} onMove={p.onMove} onMoveStart={p.onMoveStart} />

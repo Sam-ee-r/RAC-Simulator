@@ -9,6 +9,7 @@ import { change, redo, start, undo, type History } from './history'
 import { arrows, landmarks, verdict } from './insights'
 import { findProblem, inputProblem, MAX_STEPS, out, twoFaced } from './model'
 import { loadRuns, saveRuns } from './store'
+import { prefersLessMotion, SPEEDS, TIMING, type Speed } from './motion'
 import type { CheckReply, PresetName, RunReply } from './types'
 import Canvas, { TOOLS } from './ui/Canvas'
 import Compare from './ui/Compare'
@@ -62,6 +63,11 @@ export default function App() {
   const [playing, setPlaying] = useState(false)
   const [allArrows, setAllArrows] = useState(false)
   const [viewAs, setViewAs] = useState<number | null>(null)
+  const [speed, setSpeedState] = useState<Speed>(() => {
+    if (prefersLessMotion()) return 'instant'
+    try { const s = localStorage.getItem('rac-speed') as Speed | null; return s && SPEEDS.includes(s) ? s : 'normal' } catch { return 'normal' }
+  })
+  const setSpeed = (s: Speed) => { setSpeedState(s); try { localStorage.setItem('rac-speed', s) } catch { /* not kept */ } }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [down, setDown] = useState(false)
@@ -138,9 +144,9 @@ export default function App() {
   useEffect(() => {
     if (!playing || !active) return
     if (step >= active.result.steps) { setPlaying(false); return }
-    const timer = setTimeout(() => setStep(step + 1), 450)
+    const timer = setTimeout(() => setStep(step + 1), TIMING[speed].step)
     return () => clearTimeout(timer)
-  }, [playing, step, active])
+  }, [playing, step, active, speed])
 
   useEffect(() => {
     loadRuns<Run>()
@@ -368,6 +374,7 @@ export default function App() {
                 tool={tool} twoWay={twoWay} from={from} check={check} accusations={shown ? arrows(shown, shownStep, node, allArrows) : []}
                 setTool={setTool} setTwoWay={setTwoWay} onNode={onNode} onPane={onPane} onGuide={() => setGuide(true)}
                 onStart={loadPreset} viewAs={shown ? viewAs : null} setViewAs={setViewAs}
+                liars={attackers} travel={prefersLessMotion() ? 0 : TIMING[speed].travel}
                 splits={Object.fromEntries(attackers.flatMap((a) => {
                   const two = twoFaced(network, a)
                   return two ? [[a.node, two.lied.length / (two.lied.length + two.told.length)]] : []
@@ -381,7 +388,7 @@ export default function App() {
                 onMove={(i, x, y) => apply({ network: moveNode(network, i, x, y), attackers }, `drag-${drags.current}`)} />
             </div>
             <div className="h-[300px] shrink-0 lg:h-auto lg:min-h-[190px] lg:flex-1 lg:shrink">
-              <Timeline run={active} stale={stale} step={shownStep} playing={playing} selected={node} allArrows={allArrows}
+              <Timeline run={active} stale={stale} step={shownStep} playing={playing} selected={node} allArrows={allArrows} speed={speed} onSpeed={setSpeed}
                 onStep={step_} onAllArrows={setAllArrows} onPlay={togglePlay} />
             </div>
             {!focus && (

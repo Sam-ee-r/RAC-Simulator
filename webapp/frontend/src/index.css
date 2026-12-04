@@ -62,4 +62,14 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-accent);
   #root .react-flow__controls-button { width: 44px; height: 44px; }
 }
 
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+/* motion: messages travel along links; accusations draw themselves; an accused node pulses once */
+.msg { position: absolute; left: 0; top: 0; width: 5px; height: 5px; border-radius: 9999px; background: var(--color-ink-2);
+  offset-rotate: 0deg; animation: travel linear both; }
+.msg-lie { width: 11px; height: 11px; border-radius: 2px; background: var(--color-attacker); transform: rotate(45deg); z-index: 1; }
+@keyframes travel { from { offset-distance: 0%; } to { offset-distance: 100%; } }
+.draw-in { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 450ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.pulse-once { animation: pulse 700ms ease-out 1 forwards; }
+@keyframes pulse { from { box-shadow: 0 0 0 0 rgb(255 191 71 / 0.7); } to { box-shadow: 0 0 0 16px rgb(255 191 71 / 0); } }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } .draw-in { stroke-dashoffset: 0; } .msg { display: none; } }

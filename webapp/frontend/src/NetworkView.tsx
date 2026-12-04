@@ -1,17 +1,39 @@
-import { Background, BackgroundVariant, Controls, Handle, NodeToolbar, Position, ReactFlow, type Edge, type EdgeProps, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react'
+import { Background, BackgroundVariant, Controls, Handle, NodeToolbar, Position, ReactFlow, ViewportPortal, type Edge, type EdgeProps, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Tool } from './edit'
 import { plainReason } from './insights'
 import { drawnLinks, fmt, nodeState, seenBy, STATE, type NodeState } from './model'
-import type { LogEntry, Network, RunReply } from './types'
+import { flows, shade, spread } from './motion'
+import type { Attacker, LogEntry, Network, RunReply } from './types'
 
 const R = 24                                            // node radius
 const CANVAS = '#08090b'
 
-type CircleData = { label: number; text: string; state: NodeState; selected: boolean; brief: boolean; dim: boolean
-  viewer: boolean; split: number | null; card: ReactNode; cardLeft: boolean; cardUp: boolean }
+type CircleData = { label: number; text: string; value: number | null; state: NodeState; selected: boolean; brief: boolean; dim: boolean
+  viewer: boolean; split: number | null; card: ReactNode; cardLeft: boolean; cardUp: boolean; halo: string | null; tween: number }
 type Point = { x: number; y: number }
-type LinkData = { a: Point; b: Point; both: boolean; reason?: string; faded?: number }
+type LinkData = { a: Point; b: Point; both: boolean; reason?: string; faded?: number; lie?: boolean }
+
+/** A number that counts smoothly to its new value (instantly when ms is 0). */
+function CountUp({ value, ms, fallback }: { value: number | null; ms: number; fallback: string }) {
+  const [shown, setShown] = useState(value)
+  const now = useRef(value)
+  useEffect(() => {
+    const from = now.current
+    if (ms === 0 || value === null || from === null || from === value) { now.current = value; setShown(value); return }
+    let frame = 0
+    const start = performance.now()
+    const tick = (t: number) => {
+      const k = Math.min(1, (t - start) / ms), eased = 1 - (1 - k) ** 3
+      now.current = from + (value - from) * eased
+      setShown(now.current)
+      if (k < 1) frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [value, ms])
+  return <>{shown === null ? fallback : fmt(shown)}</>
+}
 
 /** Outer ring of a two-faced attacker: red for the share of neighbours lied to, blue for the rest. */
 function SplitRing({ lied }: { lied: number }) {
@@ -39,6 +61,8 @@ function Circle({ data }: NodeProps<Node<CircleData>>) {
         background: filled ? s.colour : CANVAS, color: filled ? '#0a0b0d' : data.state === 'undefined' ? '#9aa1ab' : '#e6e8eb',
         outline: data.viewer ? '2px dashed #2dd4bf' : undefined, outlineOffset: data.viewer ? 5 : undefined, boxShadow: ring }}>
       {data.split !== null && <SplitRing lied={data.split} />}
+      {data.halo && !data.selected && <span aria-hidden="true" className="pointer-events-none absolute -inset-[8px] rounded-full border-2 transition-[border-color] duration-500" style={{ borderColor: data.halo }} />}
+      {data.state === 'accused' && data.tween > 0 && <span key={data.state} aria-hidden="true" className="pulse-once pointer-events-none absolute -inset-[3px] rounded-full" />}
       {data.card && (
         <NodeToolbar isVisible position={data.cardLeft ? Position.Left : Position.Right} align={data.cardUp ? 'end' : 'start'} offset={data.split !== null ? 22 : 14}>
           {data.card}
@@ -46,7 +70,7 @@ function Circle({ data }: NodeProps<Node<CircleData>>) {
       )}
       <Handle type="target" position={Position.Top} />
       <span className="font-mono text-sm font-medium">{data.label}</span>
-      {!data.brief && <span className="font-mono text-[11px] opacity-80">{data.text}</span>}
+      {!data.brief && <span className="font-mono text-[11px] opacity-80"><CountUp value={data.value} ms={data.tween} fallback={data.text} /></span>}
       {s.mark && (
         <span className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full border-2 font-mono text-xs font-medium"
           style={{ borderColor: s.colour, color: s.colour, background: CANVAS }}>{s.mark}</span>
@@ -57,8 +81,8 @@ function Circle({ data }: NodeProps<Node<CircleData>>) {
 }
 
 /** Straight (or, for accusations, curved) arrow between two node centres. */
-function Arrow({ data }: EdgeProps<Edge<LinkData>>) {
-  const { a, b, both, reason, faded = 1 } = data!
+function Arrow({ id, data }: EdgeProps<Edge<LinkData>>) {
+  const { a, b, both, reason, faded = 1, lie = false } = data!
   const accusation = reason !== undefined
   const dx = b.x - a.x, dy = b.y - a.y
   const bend = accusation ? 0.18 : 0
@@ -75,11 +99,17 @@ function Arrow({ data }: EdgeProps<Edge<LinkData>>) {
     return `${tip.x},${tip.y} ${base.x + nx},${base.y + ny} ${base.x - nx},${base.y - ny}`
   }
   const path = `M${start.x},${start.y} Q${c.x},${c.y} ${end.x},${end.y}`
-  const colour = accusation ? '#ffbf47' : '#4a5260'
+  const colour = accusation ? '#ffbf47' : lie ? '#ff6b5e' : '#4a5260'
   return (
-    <g opacity={faded} style={{ transition: 'opacity 200ms' }}>
+    <g opacity={faded} style={{ transition: 'opacity 200ms' }} mask={accusation ? `url(#m-${id})` : undefined}>
+      {/* an accusation draws itself from accuser to accused */}
+      {accusation && (
+        <mask id={`m-${id}`} maskUnits="userSpaceOnUse" x={-1e5} y={-1e5} width={2e5} height={2e5}>
+          <path d={path} pathLength={1} fill="none" stroke="white" strokeWidth={16} className="draw-in" />
+        </mask>
+      )}
       {accusation && <title>{reason}</title>}
-      <path d={path} fill="none" stroke={colour} strokeWidth={accusation ? 2.5 : 1.3} strokeDasharray={accusation ? '6 4' : undefined} />
+      <path d={path} fill="none" stroke={colour} strokeWidth={accusation ? 2.5 : lie ? 2.2 : 1.3} strokeDasharray={accusation ? '6 4' : undefined} style={{ transition: 'stroke 200ms' }} />
       {accusation && <path d={path} fill="none" stroke="transparent" strokeWidth={12} style={{ pointerEvents: 'stroke' }} />}
       {/* wide invisible strip, so a thin link is easy to click */}
       {!accusation && <path d={path} fill="none" stroke="transparent" strokeWidth={14} />}
@@ -100,6 +130,9 @@ interface Props {
   attackers: number[]
   /** share of out-neighbours lied to, for attackers that lie to only some of them */
   splits: Record<number, number>
+  liars: Attacker[]
+  /** how long messages take to travel, in ms; 0 means no animation */
+  travel: number
   run: RunReply | null
   step: number
   selected: number | null
@@ -114,7 +147,7 @@ interface Props {
   onMove: (node: number, x: number, y: number) => void
 }
 
-export default function NetworkView({ network, attackers, splits, run, step, selected, viewAs, tool, accusations: shown, card, onMoveStart, onNode, onPane, onLink, onMove }: Props) {
+export default function NetworkView({ network, attackers, splits, liars, travel, run, step: target, selected, viewAs, tool, accusations: shown, card, onMoveStart, onNode, onPane, onLink, onMove }: Props) {
   const flow = useRef<ReactFlowInstance<Node<CircleData>, Edge<LinkData>> | null>(null)
   // fit once for a loaded network; a blank canvas must not jump when its first node appears
   const [fit] = useState(() => network.nodes.length > 0)
@@ -129,6 +162,22 @@ export default function NetworkView({ network, attackers, splits, run, step, sel
     if (box.current) watch.observe(box.current)
     return () => { watch.disconnect(); window.clearTimeout(timer) }
   }, [fit])
+  // One step forward plays in beats: messages travel, then nodes react. Other moves are instant.
+  const [display, setDisplay] = useState(target)
+  const [beat, setBeat] = useState<{ to: number; id: number } | null>(null)
+  const last = useRef(target)
+  useEffect(() => {
+    const from = last.current
+    last.current = target
+    if (run && travel > 0 && target === from + 1) {
+      setBeat({ to: target, id: performance.now() })
+      const done = window.setTimeout(() => { setDisplay(target); setBeat(null) }, travel)
+      return () => window.clearTimeout(done)
+    }
+    setDisplay(target); setBeat(null)
+  }, [target, run, travel])
+  const step = run ? Math.min(display, run.steps) : display
+
   const at = (i: number) => ({ x: network.nodes[i].x, y: network.nodes[i].y })
   const dense = network.nodes.length > 16
   // the card opens towards the middle of the network, so it covers fewer nodes
@@ -139,28 +188,36 @@ export default function NetworkView({ network, attackers, splits, run, step, sel
   const viewing = viewAs !== null && run !== null
   const hears = new Set(viewing ? network.links.filter(([, b]) => b === viewAs).map(([a]) => a) : [])
   const state = (i: number) => (viewing ? seenBy(viewAs, i, step, attackers, run) : nodeState(i, step, attackers, run))
+  const honest = run ? run.normal : []
+  const starts = honest.map((i) => network.nodes[i]?.value ?? 0)
+  const lo = Math.min(...starts), hi = Math.max(...starts)
+  const lying = new Set(beat ? flows(network, liars, beat.to, null).filter((f) => f.lie).map((f) => `${f.from}>${f.to}`) : [])
+  const moving = beat ? flows(network, liars, beat.to, viewing ? null : dense ? [...(selected === null ? [] : [selected]), ...attackers] : null)
+    .filter((f) => !viewing || f.to === viewAs) : []
   const text = (i: number) => run && run.estimates[step][i] === null ? 'undef.' : fmt(run ? run.estimates[step][i] : network.nodes[i].value)
   const nodes: Node<CircleData>[] = network.nodes.map((n, i) => ({
     id: String(i), type: 'circle', position: { x: n.x, y: n.y },
     ariaLabel: `Node ${i + 1}, ${STATE[state(i)].label}${viewing && i !== viewAs ? ` as seen by node ${viewAs + 1}` : ''}, value ${text(i)}`,
     width: 2 * R, height: 2 * R,
     data: { label: i + 1, state: state(i), selected: selected === i, brief: dense && selected !== i, text: text(i),
+      value: run ? run.estimates[step][i] : n.value, tween: run ? Math.round(travel * 0.8) : 0,
+      halo: run && !viewing && honest.includes(i) ? shade(run.estimates[step][i], lo, hi) : null,
       dim: viewing && i !== viewAs && !hears.has(i), viewer: viewing && i === viewAs,
       split: viewing ? null : splits[i] ?? null, card: selected === i ? card : null, cardLeft: n.x > middle, cardUp: n.y > middleY },
   }))
   const links: Edge<LinkData>[] = drawnLinks(network.links).map((l) => ({
     id: `l${l.from}-${l.to}`, type: 'arrow', source: String(l.from), target: String(l.to),
-    data: { a: at(l.from), b: at(l.to), both: l.both,
+    data: { a: at(l.from), b: at(l.to), both: l.both, lie: lying.has(`${l.from}>${l.to}`) || (l.both && lying.has(`${l.to}>${l.from}`)),
       faded: viewing ? (l.to === viewAs || (l.both && l.from === viewAs) ? 1 : 0.1)
         : selected !== null ? (l.from === selected || l.to === selected ? 1 : 0.15) : dense ? 0.45 : 1 },
   }))
-  const accusations: Edge<LinkData>[] = (run ? shown : []).filter((e) => !viewing || e.by === viewAs).map((e) => ({
+  const accusations: Edge<LinkData>[] = (run ? shown : []).filter((e) => e.step <= step && (!viewing || e.by === viewAs)).map((e) => ({
     id: `f${e.by}-${e.whom}`, type: 'arrow', source: String(e.by), target: String(e.whom), zIndex: 1,
     data: { a: at(e.by), b: at(e.whom), both: false,
       reason: `Step ${e.step}: node ${e.by + 1} accused node ${e.whom + 1} because ${plainReason(e.reason)}` },
   }))
   return (
-    <div ref={box} className="h-full w-full" onKeyDown={(e) => {
+    <div ref={box} className="relative h-full w-full" onKeyDown={(e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return
       const id = (e.target as Element).closest('.react-flow__node')?.getAttribute('data-id')
       if (id != null) { e.preventDefault(); onNode(Number(id)) }
@@ -180,8 +237,30 @@ export default function NetworkView({ network, attackers, splits, run, step, sel
         if (p) onPane(p.x, p.y)
       }}>
       <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="#262a31" />
+      {beat && (
+        <ViewportPortal>
+          <div key={beat.id} aria-hidden="true" className="pointer-events-none absolute left-0 top-0">
+            {moving.map((f) => {
+              const a = at(f.from), b = at(f.to)
+              const len = Math.hypot(b.x - a.x, b.y - a.y) || 1
+              const ux = (b.x - a.x) / len, uy = (b.y - a.y) / len, side = 3      // keep the two directions apart
+              const p = (q: Point, d: number) => `${q.x + ux * d - uy * side} ${q.y + uy * d + ux * side}`
+              return <span key={`${f.from}>${f.to}`} className={f.lie ? 'msg msg-lie' : 'msg'}
+                style={{ offsetPath: `path('M ${p(a, R + 2)} L ${p(b, -(R + 2))}')`, animationDuration: `${travel}ms` }} />
+            })}
+          </div>
+        </ViewportPortal>
+      )}
       <Controls showInteractive={false} position="top-right" />
     </ReactFlow>
+    {run && !viewing && (() => {
+      const s = spread(run, step)
+      return (
+        <p className="pointer-events-none absolute left-2 top-2 rounded-md border border-line bg-panel/90 px-2 py-1 font-mono text-xs">
+          <span className="text-ink-2">spread </span>{s === null ? 'undefined' : fmt(s)}<span className="text-ink-2"> · step </span>{step}
+        </p>
+      )
+    })()}
     </div>
   )
 }

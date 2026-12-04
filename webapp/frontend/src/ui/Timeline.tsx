@@ -2,13 +2,15 @@ import { ChevronLeft, ChevronRight, Maximize2, Minimize2, Pause, Play } from 'lu
 import { useState } from 'react'
 import { focusEnd } from '../insights'
 import { LINE, STATE, undefinedFrom } from '../model'
+import { SPEEDS, type Speed } from '../motion'
 import RunChart from '../RunChart'
 import { type Run } from './runs'
 
 interface Props { run: Run | null; stale: boolean; step: number; playing: boolean; selected: number | null; allArrows: boolean
+  speed: Speed; onSpeed: (s: Speed) => void
   onStep: (s: number) => void; onPlay: () => void; onAllArrows: (v: boolean) => void }
 
-export default function Timeline({ run, stale, step, playing, selected, allArrows, onStep, onPlay, onAllArrows }: Props) {
+export default function Timeline({ run, stale, step, playing, selected, allArrows, speed, onSpeed, onStep, onPlay, onAllArrows }: Props) {
   const [whole, setWhole] = useState(false)
   if (!run) return <div className="panel flex h-full items-center justify-center p-3"><p className="muted">Press Run to see every node's estimate over time.</p></div>
   const { result, experiment } = run
@@ -25,6 +27,12 @@ export default function Timeline({ run, stale, step, playing, selected, allArrow
         <button className="btn-ghost !px-1.5" title="Left arrow" aria-label="Back one step" disabled={step === 0} onClick={() => onStep(step - 1)}><ChevronLeft size={16} aria-hidden="true" /></button>
         <button className="btn-ghost !px-1.5" title="Right arrow" aria-label="Forward one step" disabled={step === result.steps} onClick={() => onStep(step + 1)}><ChevronRight size={16} aria-hidden="true" /></button>
         <input aria-label="Step" type="range" className="min-w-0 flex-1" min={0} max={end} value={Math.min(step, end)} onChange={(e) => onStep(Number(e.target.value))} />
+        <div role="radiogroup" aria-label="Playback speed" className="hidden rounded-md border border-line p-0.5 sm:flex">
+          {SPEEDS.map((s) => (
+            <button key={s} role="radio" aria-checked={speed === s} onClick={() => onSpeed(s)}
+              className={`rounded px-1.5 py-0.5 text-xs ${speed === s ? 'bg-accent/15 text-accent' : 'text-ink-2 hover:text-ink'}`}>{s}</button>
+          ))}
+        </div>
         <span className="num w-24 text-right text-[13px]"><span className="text-ink">{step}</span><span className="text-ink-2"> / {result.steps}</span></span>
         <button className="btn-ghost !px-1.5" title={end < result.steps ? 'Show whole run' : 'Zoom to the action'} aria-label={end < result.steps ? 'Show whole run' : 'Zoom to the action'} onClick={() => setWhole(!whole)}>
           {end < result.steps ? <Maximize2 size={15} aria-hidden="true" /> : <Minimize2 size={15} aria-hidden="true" />}
