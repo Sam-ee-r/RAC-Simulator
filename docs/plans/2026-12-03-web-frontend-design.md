@@ -1,6 +1,8 @@
 # Web frontend design: RAC network builder
 
-Date: 3 December 2026. Status: agreed design. Server built (build step 1); page not started.
+Date: 3 December 2026. Status: agreed design. Build steps 1 to 3 done (server; run
+and view presets; editing, save and open). Compare not started. shadcn/ui is not used yet: plain
+Tailwind has been enough.
 
 ## Purpose
 

@@ -1,7 +1,8 @@
 # RAC network builder (web app)
 
 Design: [../docs/plans/2026-12-03-web-frontend-design.md](../docs/plans/2026-12-03-web-frontend-design.md).
-So far only the server exists; the page (`webapp/frontend/`) is not written yet.
+Built so far: the server and a page that loads a preset, edits it (add, move, delete), saves and
+opens it as a JSON file, checks it, runs it and plays the run. Still to do: Compare.
 
 ## Run
 
@@ -11,6 +12,17 @@ A virtual environment keeps these packages apart from your main Python
     python -m pip install -r webapp/requirements.txt
     python webapp/run.py            # http://127.0.0.1:8000, interactive API docs at /docs
     python -m pytest webapp/tests
+
+## The page
+
+Needs Node.js. Build it once, then `python webapp/run.py` serves it at http://127.0.0.1:8000.
+
+    cd webapp/frontend
+    npm install
+    npm run build                   # restart the server after the first build
+    npm test
+
+While changing the page, keep the server running and use `npm run dev` (http://localhost:5173).
 
 ## Requests
 
