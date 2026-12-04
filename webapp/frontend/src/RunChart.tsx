@@ -1,23 +1,25 @@
 import { useMemo } from 'react'
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { chartRows, fmt, nodeState, STATE, valueRange } from './model'
+import { chartRows, fmt, LINE, nodeState, STATE, valueRange } from './model'
 import type { Network, RunReply } from './types'
 
-interface Props { network: Network; run: RunReply; step: number; selected: number | null; onStep: (s: number) => void }
+interface Props { network: Network; run: RunReply; step: number; selected: number | null; onStep: (s: number) => void; end?: number }
 
-export default function RunChart({ network, run, step, selected, onStep }: Props) {
-  const rows = useMemo(() => chartRows(run), [run])
+export default function RunChart({ network, run, step, selected, onStep, end = run.steps }: Props) {
+  const rows = useMemo(() => chartRows(run).slice(0, end + 1), [run, end])
   const range = useMemo(() => valueRange(network), [network])
-  // colour says what each node is at the END of the run
-  const states = network.nodes.map((_, i) => nodeState(i, run.steps, run.attackers, run))
+  // colour and line style say what each node is at the current step, as in the drawing
+  const states = network.nodes.map((_, i) => nodeState(i, step, run.attackers, run))
 
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <LineChart data={rows} margin={{ top: 8, right: 16, bottom: 0, left: -12 }}
+      <LineChart data={rows} margin={{ top: 8, right: 16, bottom: 14, left: 4 }}
         onClick={(e) => { if (e?.activeLabel !== undefined) onStep(Number(e.activeLabel)) }}>
         <CartesianGrid stroke="#e6e6e6" vertical={false} />
-        <XAxis dataKey="step" type="number" domain={[0, run.steps]} tick={{ fill: '#666', fontSize: 11 }} />
-        <YAxis domain={range} allowDataOverflow tick={{ fill: '#666', fontSize: 11 }} />
+        <XAxis dataKey="step" type="number" domain={[0, end]} allowDataOverflow tick={{ fill: '#555', fontSize: 11 }}
+          label={{ value: 'step', position: 'insideBottom', offset: -10, fill: '#555', fontSize: 11 }} />
+        <YAxis domain={range} allowDataOverflow tick={{ fill: '#555', fontSize: 11 }} width={52}
+          label={{ value: 'estimate', angle: -90, position: 'insideLeft', fill: '#555', fontSize: 11 }} />
         <Tooltip isAnimationActive={false} content={({ active, label }) => {
           if (!active || label === undefined) return null
           const s = Number(label)
@@ -38,12 +40,12 @@ export default function RunChart({ network, run, step, selected, onStep }: Props
           <Line key={i} dataKey={`n${i}`} dot={false} isAnimationActive={false}
             stroke={STATE[states[i]].colour}
             strokeWidth={selected === i ? 4 : 2.2}
-            strokeDasharray={run.attackers.includes(i) ? '5 3' : undefined}
+            strokeDasharray={LINE[states[i]]}
             strokeOpacity={selected === null || selected === i ? 0.9 : 0.25} />
         ))}
         <ReferenceLine y={run.target} stroke="#191919" strokeDasharray="2 3"
           label={{ value: 'correct average', position: 'insideTopRight', fill: '#191919', fontSize: 11 }} />
-        <ReferenceLine x={step} stroke="#666" />
+        {step <= end && <ReferenceLine x={step} stroke="#191919" strokeWidth={1.5} />}
       </LineChart>
     </ResponsiveContainer>
   )

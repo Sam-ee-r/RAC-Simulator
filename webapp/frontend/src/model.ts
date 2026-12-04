@@ -8,9 +8,12 @@ export type NodeState = 'normal' | 'attacker' | 'caught' | 'accused'
 export const STATE: Record<NodeState, { label: string; colour: string; mark: string }> = {
   normal: { label: 'Normal', colour: '#2a78d6', mark: '' },
   attacker: { label: 'Attacker', colour: '#b8232f', mark: 'A' },
-  caught: { label: 'Attacker caught', colour: '#b8232f', mark: '✕' },
+  caught: { label: 'Attacker detected', colour: '#b8232f', mark: '✕' },
   accused: { label: 'Honest node accused', colour: '#eda100', mark: '⚠' },
 }
+
+/** Line style in the chart, so states differ by more than colour. */
+export const LINE: Record<NodeState, string | undefined> = { normal: undefined, attacker: '5 3', caught: '5 3', accused: '10 3 2 3' }
 
 export const out = (net: Network, node: number) =>
   net.links.filter(([a]) => a === node).map(([, b]) => b).sort((a, b) => a - b)
@@ -43,6 +46,18 @@ export function drawnLinks(links: [number, number][]) {
     .map(([from, to]) => ({ from, to, both: all.has(`${to}>${from}`) }))
 }
 
+export type ProblemPlace = 'Network' | 'Attack' | 'Settings'
+export interface Problem { message: string; tab: ProblemPlace; attacker?: number }
+
+/** Why Run is disabled and where to fix it, or null if the input can be run. */
+export function findProblem(net: Network, attackers: Attacker[], steps: number): Problem | null {
+  const message = inputProblem(net, attackers, steps)
+  if (message === null) return null
+  const node = /^Attacker (\d+)/.exec(message)
+  if (node) return { message, tab: 'Attack', attacker: Number(node[1]) - 1 }
+  return { message, tab: message.startsWith('Steps') ? 'Settings' : 'Network' }
+}
+
 /** Why Run is disabled, or null if the input can be run. */
 export function inputProblem(net: Network, attackers: Attacker[], steps: number): string | null {
   if (net.nodes.length === 0) return 'The network has no nodes. Add some, or pick a preset.'
@@ -52,6 +67,8 @@ export function inputProblem(net: Network, attackers: Attacker[], steps: number)
     if (a.recipients.length === 0) return `Attacker ${a.node + 1} needs at least one node to lie to.`
     if (!Number.isInteger(a.at) || a.at < 0 || a.at > MAX_STEPS) return `Attacker ${a.node + 1} needs a valid start step.`
     if (!Number.isFinite(a.lie)) return `Attacker ${a.node + 1} needs a lie size.`
+    if (a.lie === 0) return `Attacker ${a.node + 1}: a lie of 0 changes nothing. Use another size.`
+    if (a.at >= steps) return `Attacker ${a.node + 1} starts at step ${a.at}, too late for ${steps} steps.`
   }
   if (attackers.length === net.nodes.length) return 'At least one node must be normal.'
   return null

@@ -9,8 +9,8 @@ Plan: FYP-I = working simulator and toolkit plus a seeded vulnerability proof of
 
 ## Code map
 - `rac_sim/`: graph, agent, attacks, detectors, alg2, alg3, sim, paper (graphs from the paper's figures), validate (checks a user network against the paper's conditions).
-- `webapp/`: web app (design in `docs/plans/`). `backend/` is a FastAPI server over `rac_sim`; `frontend/` is the React page (run, view, edit, save/open; Compare not built; tests: `npm test` there). Tests: `python -m pytest webapp/tests`.
-- `tests/`: run with `python -m pytest -m "not slow"` (198 passing at last run, including `webapp/tests`). On Windows use `python`, not `python3`.
+- `webapp/`: web app (design in `docs/plans/`). `backend/` is a FastAPI server over `rac_sim`; `frontend/` is the React page (a workbench: edit, run, timeline, compare, undo, export; design `docs/plans/2026-12-05-workbench-design.md`; tests: `npm test` there). Tests: `python -m pytest webapp/tests`.
+- `tests/`: run with `python -m pytest -m "not slow"` (236 passing at last run with the slow one, including `webapp/tests`). On Windows use `python`, not `python3`.
 - `experiments/`: equivocation sweeps, ablation, literal Step 1a check (`literal_step1a.py`).
 - `run_demo*.py`, `draw_*.py`, `reproduce_paper.py`: figures. `literature.md`: literature check.
 - Alg 1 = averaging with recovery. Alg 2 = shared-noticeboard detection (undirected, f-total). Alg 3 = fully distributed detection (directed, f-local).

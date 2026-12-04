@@ -1,8 +1,8 @@
 # RAC network builder (web app)
 
 Design: [../docs/plans/2026-12-03-web-frontend-design.md](../docs/plans/2026-12-03-web-frontend-design.md).
-Built so far: the server and a page that loads a preset, edits it (add, move, delete), saves and
-opens it as a JSON file, checks it, runs it and plays the run. Still to do: Compare.
+The page is a workbench: build or load a network, add an attack, run it, step through the result,
+compare two runs, and export the data. Design: [workbench](../docs/plans/2026-12-05-workbench-design.md).
 
 ## Run
 

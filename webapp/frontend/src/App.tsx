@@ -1,109 +1,216 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getPreset, getPresets, postCheck, postRun, ServerDown } from './api'
-import { addLink, addNode, MAX_F, MAX_NODES, moveNode, parseNetwork, removeLink, removeNode, saveText, type Draft, type Tool } from './edit'
-import { fmt, honestAccusations, inputProblem, MAX_STEPS, out, STATE, undefinedFrom, type NodeState } from './model'
-import NetworkView from './NetworkView'
-import RunChart from './RunChart'
-import type { Algorithm, Attacker, CheckReply, Network, PresetName, RunReply } from './types'
+import { addLink, addNode, MAX_NODES, moveNode, removeLink, removeNode, type Draft, type Tool } from './edit'
+import { EMPTY, experimentText, parseExperiment, runKey, type Experiment } from './experiment'
+import { conditions } from './conditions'
+import { accusationsCsv, download, estimatesCsv, fileStem, resultJson } from './export'
+import { change, redo, start, undo, type History } from './history'
+import { arrows, landmarks, verdict } from './insights'
+import { findProblem, inputProblem, MAX_STEPS, out } from './model'
+import { loadRuns, saveRuns } from './store'
+import type { CheckReply, PresetName, RunReply } from './types'
+import Canvas, { TOOLS } from './ui/Canvas'
+import Compare from './ui/Compare'
+import Guide from './ui/Guide'
+import Inspector from './ui/Inspector'
+import LeftPanel, { type Tab } from './ui/LeftPanel'
+import { type Run } from './ui/runs'
+import Timeline from './ui/Timeline'
 
-const EMPTY: Network = { nodes: [], links: [], f: 1 }
-const VERDICT = { guaranteed: "Inside the paper's guarantees", outside: "Outside the paper's guarantees (you can still run it)", unverified: 'Not everything could be verified' }
-const names = (ids: number[]) => ids.map((i) => i + 1).join(', ') || 'none'
-const TOOLS: { tool: Tool; label: string }[] = [
-  { tool: 'select', label: 'Select / move' }, { tool: 'node', label: 'Add node' },
-  { tool: 'link', label: 'Add link' }, { tool: 'delete', label: 'Delete' },
-]
+/** view changes when a different network is loaded, so the drawing refits (also on undo). */
+interface Doc { exp: Experiment; view: number }
+const SAVED = 'rac-experiment'
+
+function restored(): Experiment | null {
+  try { const text = localStorage.getItem(SAVED); return text ? parseExperiment(text) : null } catch { return null }
+}
+
+/** The step worth looking at first. */
+function opening(result: RunReply): number {
+  const marks = landmarks(result, [])
+  return (marks.find((m) => m.label === 'First honest accused') ?? marks.find((m) => m.label === 'Attacker detected'))?.step ?? result.steps
+}
 
 export default function App() {
+  const [history, setHistory] = useState<History<Doc>>(() => start({ exp: restored() ?? EMPTY, view: 0 }))
+  const { exp, view } = history.present
+  const { network, attackers } = exp
   const [presets, setPresets] = useState<PresetName[]>([])
-  const [preset, setPreset] = useState('paper-fig5b')
-  const [loads, setLoads] = useState(0)
-  const [network, setNetwork] = useState<Network>(EMPTY)
-  const [algorithm, setAlgorithm] = useState<Algorithm>(3)
-  const [attackers, setAttackers] = useState<Attacker[]>([])
-  const [steps, setSteps] = useState(120)
+  const [tab, setTab] = useState<Tab>('Network')
+  const [tool, setToolState] = useState<Tool>('select')
+  const [twoWay, setTwoWay] = useState(true)
+  const [from, setFrom] = useState<number | null>(null)
   const [selected, setSelected] = useState<number | null>(null)
   const [check, setCheck] = useState<CheckReply | null>(null)
-  const [run, setRun] = useState<RunReply | null>(null)
+  const [runs, setRuns] = useState<Run[]>([])
+  const [activeId, setActiveId] = useState<number | null>(null)
+  const [picked, setPicked] = useState<number[]>([])
+  const [removed, setRemoved] = useState<Run | null>(null)
+  const [stored, setStored] = useState(false)                 // saved runs have been read
+  const [saveFailed, setSaveFailed] = useState(false)
+  const [comparing, setComparing] = useState<[number, number] | null>(null)
+  const [guide, setGuide] = useState(false)
   const [step, setStep] = useState(0)
   const [playing, setPlaying] = useState(false)
+  const [allArrows, setAllArrows] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [down, setDown] = useState(false)
-  const [tool, setTool] = useState<Tool>('select')
-  const [twoWay, setTwoWay] = useState(true)
-  const [from, setFrom] = useState<number | null>(null)       // first end of a link being added
-  const [fileError, setFileError] = useState('')
+  const views = useRef(0)
+  const runIds = useRef(0)
+  const drags = useRef(0)
   const filePicker = useRef<HTMLInputElement>(null)
+
+  const active = runs.find((r) => r.id === activeId) ?? null
+  const stale = active !== null && runKey(active.experiment) !== runKey(exp)
+  const shown = active && !stale ? active.result : null
+  const node = selected !== null && selected < network.nodes.length ? selected : null
+  const shownStep = active ? Math.min(step, active.result.steps) : 0
+  const problem = inputProblem(network, attackers, exp.steps)
+  const attackerIds = attackers.map((a) => a.node)
+  const canCompare = !problem && attackers.length > 0 && attackers.some((a) => out(network, a.node).length > 1)
 
   const report = useCallback((e: unknown) => {
     if (e instanceof ServerDown) setDown(true)
     else setError(e instanceof Error ? e.message : String(e))
   }, [])
 
-  const clearRun = () => { setRun(null); setStep(0); setPlaying(false); setError('') }
+  const edit = (next: Experiment, tag?: string) => {
+    setHistory((h) => (next === h.present.exp ? h : change(h, { ...h.present, exp: next }, tag ?? null)))
+    setError(''); setPlaying(false)
+  }
+  const replace = (next: Experiment, keepResult = false) => {
+    const id = ++views.current
+    setHistory((h) => change(h, { exp: next, view: id }))
+    setSelected(null); setFrom(null); setError(''); setPlaying(false)
+    if (!keepResult) setActiveId(null)
+  }
 
-  const load = useCallback(async (name: string) => {
+  const loadPreset = useCallback(async (name: string) => {
     try {
       const p = await getPreset(name)
-      setPreset(name); setNetwork(p.network); setAlgorithm(p.algorithm); setAttackers([])
-      setSelected(null); setFrom(null); setFileError(''); setCheck(null); setRun(null); setStep(0); setPlaying(false); setError('')
-      setLoads((n) => n + 1); setDown(false)
+      const id = ++views.current
+      const next: Experiment = { name: p.title + (p.seed === undefined ? '' : `, seed ${p.seed}`), algorithm: p.algorithm, steps: 120, network: p.network, attackers: [] }
+      setHistory((h) => (h.present.exp === EMPTY ? start({ exp: next, view: id }) : change(h, { exp: next, view: id })))
+      setSelected(null); setFrom(null); setError(''); setPlaying(false); setDown(false); setActiveId(null)
     } catch (e) { report(e) }
   }, [report])
 
+  const connect = useCallback(() => {
+    getPresets().then((p) => { setPresets(p); setDown(false) }).catch(report)
+  }, [report])
+
+  const first = useRef(true)
   useEffect(() => {
-    getPresets().then(setPresets).catch(report)
-    load('paper-fig5b')
-  }, [load, report])
+    connect()
+    if (first.current && history.present.exp === EMPTY) loadPreset('paper-fig5b')
+    first.current = false
+  }, [connect, loadPreset])   // only on opening the page
 
-  const problem = inputProblem(network, attackers, steps)
+  useEffect(() => {
+    if (exp === EMPTY) return
+    try { localStorage.setItem(SAVED, experimentText(exp)) } catch { /* private window: nothing to keep */ }
+  }, [exp])
 
-  // moving a node does not change what is checked, so positions are left out of this key
-  const checkKey = JSON.stringify([network.nodes.map((n) => n.value), network.links, network.f, algorithm, attackers])
-
-  // live check shortly after the last change; replies for outdated input are dropped
+  // live check shortly after the last change; positions do not count
+  const checkKey = runKey({ ...exp, steps: 0 })
   useEffect(() => {
     setCheck(null)
-    if (inputProblem(network, attackers, 1)) return
+    if (inputProblem(network, attackers, 1000)?.match(/no nodes|starting value|lie|normal|valid/)) return
     const abort = new AbortController()
     const timer = setTimeout(() => {
-      postCheck(network, algorithm, attackers, abort.signal)
+      postCheck(network, exp.algorithm, attackers, abort.signal)
         .then((r) => { setCheck(r); setDown(false) })
         .catch((e) => { if (!abort.signal.aborted) report(e) })
     }, 300)
     return () => { clearTimeout(timer); abort.abort() }
-  }, [checkKey, report])   // positions are deliberately not a reason to check again
+  }, [checkKey, report])
 
   useEffect(() => {
-    if (!playing || !run) return
-    if (step >= run.steps) { setPlaying(false); return }
-    const timer = setTimeout(() => setStep(step + 1), 350)
+    if (!playing || !active) return
+    if (step >= active.result.steps) { setPlaying(false); return }
+    const timer = setTimeout(() => setStep(step + 1), 450)
     return () => clearTimeout(timer)
-  }, [playing, step, run])
+  }, [playing, step, active])
 
-  async function start() {
-    setBusy(true); clearRun()
-    try { setRun(await postRun(network, algorithm, attackers, steps)); setDown(false) }
+  useEffect(() => {
+    loadRuns<Run>()
+      .then((saved) => {
+        runIds.current = Math.max(runIds.current, ...saved.map((r) => r.id))
+        setRuns((now) => [...saved.filter((r) => !now.some((n) => n.id === r.id)), ...now])
+        setStored(true)
+      })
+      .catch(() => setSaveFailed(true))
+  }, [])
+  useEffect(() => {
+    if (!stored) return
+    saveRuns(runs).then(() => setSaveFailed(false)).catch(() => setSaveFailed(true))
+  }, [runs, stored])
+
+  async function execute(e: Experiment): Promise<Run> {
+    const [result, paper] = await Promise.all([
+      postRun(e.network, e.algorithm, e.attackers, e.steps),
+      postCheck(e.network, e.algorithm, e.attackers, new AbortController().signal),
+    ])
+    return { id: ++runIds.current, experiment: e, result, check: paper, ranAt: new Date().toISOString() }
+  }
+  const show = (r: Run) => { setActiveId(r.id); setStep(opening(r.result)); setPlaying(false) }
+
+  async function run(what: Experiment = exp) {
+    if (inputProblem(what.network, what.attackers, what.steps) || busy) return
+    setBusy(true); setError('')
+    try { const r = await execute(what); setRuns((all) => [...all, r]); show(r); setDown(false) }
     catch (e) { report(e) }
     finally { setBusy(false) }
   }
+  const moreSteps = () => {
+    const longer = { ...exp, steps: Math.min(exp.steps * 2, MAX_STEPS) }
+    edit(longer); run(longer)
+  }
+  const removeRun = (id: number) => {
+    setRemoved(runs.find((r) => r.id === id) ?? null)
+    setRuns((all) => all.filter((r) => r.id !== id)); setPicked((x) => x.filter((n) => n !== id))
+    if (id === activeId) setActiveId(null)
+  }
+  const undoRemove = () => {
+    if (!removed) return
+    setRuns((all) => [...all, removed].sort((a, b) => a.id - b.id)); setRemoved(null)
+  }
+  /** A new node for people who are not using the pointer: placed in a row under the others. */
+  const addNodeByButton = () => {
+    if (network.nodes.length >= MAX_NODES) return
+    const n = network.nodes.length
+    const x = n ? Math.min(...network.nodes.map((m) => m.x)) + (n % 6) * 90 : 0
+    const y = n ? Math.max(...network.nodes.map((m) => m.y)) + (n % 6 === 0 ? 90 : 0) + (n < 6 ? 90 : 0) : 0
+    apply(addNode(draft, x, y)); setSelected(n)
+  }
 
-  const changeNetwork = (n: Network) => { setNetwork(n); clearRun() }
-  const changeAttackers = (a: Attacker[]) => { setAttackers(a); clearRun() }
-  const patch = (node: number, change: Partial<Attacker>) =>
-    changeAttackers(attackers.map((a) => (a.node === node ? { ...a, ...change } : a)))
-  const addAttacker = (node: number) =>
-    changeAttackers([...attackers, { node, at: 3, lie: 4, recipients: out(network, node) }])
-  const attackerIds = attackers.map((a) => a.node)
+  async function compareRecipients() {
+    if (!canCompare || busy) return
+    setBusy(true); setError('')
+    try {
+      const everyone = { ...exp, attackers: attackers.map((a) => ({ ...a, recipients: out(network, a.node) })) }
+      const single = { ...exp, attackers: attackers.map((a) => ({ ...a, recipients: a.recipients.length === 1 ? a.recipients : out(network, a.node).slice(-1) })) }
+      const a = await execute(everyone), b = await execute(single)
+      setRuns((all) => [...all, a, b]); setPicked([a.id, b.id]); setComparing([a.id, b.id])
+      const matching = [a, b].find((r) => runKey(r.experiment) === runKey(exp))
+      if (matching) show(matching)          // otherwise leave the screen as it was
+    } catch (e) { report(e) }
+    finally { setBusy(false) }
+  }
 
   const draft: Draft = { network, attackers }
-  const apply = (d: Draft) => {
-    if (d === draft) return
-    setNetwork(d.network); setAttackers(d.attackers); clearRun()
-  }
-  const pickTool = (t: Tool) => { setTool(t); setFrom(null) }
+  const apply = (d: Draft, tag?: string) => { if (d !== draft) edit({ ...exp, network: d.network, attackers: d.attackers }, tag) }
+  const setTool = (t: Tool) => { setToolState(t); setFrom(null) }
   const deleteNode = (i: number) => { apply(removeNode(draft, i)); setSelected(null); setFrom(null) }
+  const addAttacker = (i: number) => {
+    edit({ ...exp, attackers: [...attackers, { node: i, at: 3, lie: 4, recipients: out(network, i) }] })
+    setSelected(i); setTab('Attack')
+  }
+  const toggleAttacker = (i: number) => {
+    if (attackerIds.includes(i)) edit({ ...exp, attackers: attackers.filter((a) => a.node !== i) })
+    else if (out(network, i).length > 0) addAttacker(i)
+  }
   const onNode = (i: number) => {
     if (tool === 'delete') deleteNode(i)
     else if (tool === 'link') {
@@ -115,228 +222,123 @@ export default function App() {
     if (tool !== 'node') { setSelected(null); setFrom(null) }
     else if (network.nodes.length < MAX_NODES) { apply(addNode(draft, x, y)); setSelected(network.nodes.length) }
   }
+  const step_ = (s: number) => { setPlaying(false); setStep(s) }
+  const togglePlay = () => { if (!playing && active && step >= active.result.steps) setStep(0); setPlaying(!playing) }
+  const goBack = () => { setHistory(undo); setFrom(null); setPlaying(false) }
+  const goForward = () => { setHistory(redo); setFrom(null); setPlaying(false) }
 
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {})
+  keys.current = (e) => {
+    if (guide || comparing) return
+    const mod = e.metaKey || e.ctrlKey
+    if (mod && e.key === 'Enter') { e.preventDefault(); run(); return }
+    if (e.target instanceof Element && e.target.closest('input, select, textarea')) return
+    if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) goForward(); else goBack(); return }
+    if (mod || e.altKey) return
+    // timeline keys, unless the focused thing has its own use for them
+    if (active && !(e.target instanceof Element && e.target.closest('button, a, [role=tab], .react-flow__node'))) {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault(); step_(Math.max(0, Math.min(active.result.steps, shownStep + (e.key === 'ArrowLeft' ? -1 : 1)))); return
+      }
+      if (e.key === ' ') { e.preventDefault(); togglePlay(); return }
+    }
+    if (e.key === 'Escape') { setTool('select'); setSelected(null) }
+    if (e.key.toLowerCase() === 'a' && node !== null) { toggleAttacker(node); return }
+    const t = TOOLS.find((x) => x.key.toLowerCase() === e.key.toLowerCase())
+    if (t) setTool(t.tool)
+  }
   useEffect(() => {
-    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') { setTool('select'); setFrom(null) } }
-    window.addEventListener('keydown', escape)
-    return () => window.removeEventListener('keydown', escape)
+    const listen = (e: KeyboardEvent) => keys.current(e)
+    window.addEventListener('keydown', listen)
+    return () => window.removeEventListener('keydown', listen)
   }, [])
 
-  function save() {
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(new Blob([saveText(network)], { type: 'application/json' }))
-    link.download = 'network.json'
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(link.href), 0)
-  }
-
+  const save = () => download(`${fileStem(exp.name)}.json`, experimentText(exp), 'application/json')
   async function open(file: File) {
-    try {
-      const net = parseNetwork(await file.text())
-      setNetwork(net); setAttackers([]); setSelected(null); setFrom(null); setCheck(null)
-      setFileError(''); clearRun(); setLoads((n) => n + 1)
-    } catch (e) { setFileError(e instanceof Error ? e.message : String(e)) }
+    try { replace(parseExperiment(await file.text(), file.name)) } catch (e) { report(e) }
+  }
+  function exportRun(kind: 'json' | 'values' | 'accusations') {
+    if (!active) return
+    const stem = `${fileStem(active.experiment.name)}-run${active.id}`
+    if (kind === 'json') download(`${stem}.json`, resultJson(active.experiment, active.result, active.ranAt, active.check), 'application/json')
+    else if (kind === 'values') download(`${stem}-values.csv`, estimatesCsv(active.result), 'text/csv')
+    else download(`${stem}-accusations.csv`, accusationsCsv(active.result), 'text/csv')
   }
 
-  const hint = {
-    select: 'Click a node to set its value or make it an attacker. Drag to move it.',
-    node: network.nodes.length < MAX_NODES ? 'Click empty space to place a node.' : `The limit is ${MAX_NODES} nodes.`,
-    link: from === null ? 'Click the node the link starts at.' : `From node ${from + 1}: click the other node (Esc cancels).`,
-    delete: 'Click a node or a link to delete it. A two-way link goes in both directions.',
-  }[tool]
-  const accusations = run ? honestAccusations(run, step) : []
+  const pair = comparing && comparing.map((id) => runs.find((r) => r.id === id))
+  const message = down ? '' : problem ?? error
+  const where = findProblem(network, attackers, exp.steps)
 
   return (
     <div className="flex h-full flex-col gap-2 p-2">
-      <header className="flex items-baseline gap-3 px-1">
-        <h1 className="text-lg font-bold">RAC network builder</h1>
-        <span className="text-neutral-500">Resilient average consensus, Yuan and Ishii</span>
+      <header className="panel flex flex-wrap items-center gap-2 px-3 py-2">
+        <h1 className="mr-1 text-xl font-bold">RAC workbench</h1>
+        <input aria-label="Experiment name" className="field !w-64" value={exp.name} maxLength={80} onChange={(e) => edit({ ...exp, name: e.target.value }, 'name')} />
+        <button className="btn" title="Undo (Cmd or Ctrl Z)" disabled={history.past.length === 0} onClick={goBack}>Undo</button>
+        <button className="btn" title="Redo (Shift Cmd or Ctrl Z)" disabled={history.future.length === 0} onClick={goForward}>Redo</button>
+        <span className="mx-1 h-5 border-l border-neutral-200" />
+        <button className="btn" onClick={() => replace({ ...EMPTY, network: { nodes: [], links: [], f: 1 } })}>New</button>
+        <button className="btn" onClick={() => filePicker.current?.click()}>Open</button>
+        <button className="btn" onClick={save}>Save</button>
+        <input ref={filePicker} type="file" accept=".json,application/json" className="hidden" aria-label="Experiment file"
+          onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) open(file) }} />
+        <button className="btn" onClick={() => setGuide(true)}>Guide</button>
+        <span className="min-w-0 flex-1" />
+        {message && (where
+          ? <button role="alert" className="max-w-md text-left text-[13px] text-red-800 underline underline-offset-2" onClick={() => setTab(where.tab)}>{message}</button>
+          : <span role="alert" className="max-w-md text-[13px] text-red-800">{message}</span>)}
+        <button className="btn tabular-nums" title="Open Settings" onClick={() => setTab('Settings')}>
+          Alg {exp.algorithm} · f = {network.f} · {Number.isNaN(exp.steps) ? '?' : exp.steps} steps · {attackers.length} {attackers.length === 1 ? 'attacker' : 'attackers'}
+        </button>
+        <button className="btn-dark !px-6 !py-2" title="Run (Cmd or Ctrl Enter)" disabled={busy || problem !== null} onClick={() => run()}>{busy ? 'Running…' : '▶ Run'}</button>
       </header>
       {down && (
         <div role="alert" className="rounded-md border border-red-300 bg-red-50 px-3 py-2">
-          The server is not running. Start it with <code>python webapp/run.py</code>, then{' '}
-          <button className="underline" onClick={() => { getPresets().then(setPresets).catch(report); load(preset) }}>try again</button>.
+          The server is not reachable. Start it with <code>python webapp/run.py</code>, then <button className="underline" onClick={() => { connect(); if (exp === EMPTY) loadPreset('paper-fig5b') }}>try again</button>.
         </div>
       )}
 
-      {/* wide: three columns; narrow: drawing and chart on top, side panels under them */}
-      <div className="grid min-h-0 flex-1 grid-cols-2 auto-rows-max content-start gap-2 overflow-y-auto lg:auto-rows-auto lg:grid-cols-[250px_minmax(0,1fr)_280px] lg:content-stretch lg:overflow-hidden">
-        <aside className="flex flex-col gap-2 lg:overflow-y-auto">
-          <section className="panel">
-            <h2 className="heading">Network</h2>
-            <select aria-label="Preset" className="field" value={preset} onChange={(e) => load(e.target.value)}>
-              {presets.map((p) => <option key={p.name} value={p.name}>{p.title}</option>)}
-            </select>
-            {preset.startsWith('random-') && <button className="btn mt-2 w-full" onClick={() => load(preset)}>Another random graph</button>}
-            <div className="mt-2 grid grid-cols-2 gap-1" role="group" aria-label="Editing tool">
-              {TOOLS.map((t) => (
-                <button key={t.tool} aria-pressed={tool === t.tool} onClick={() => pickTool(t.tool)}
-                  className={tool === t.tool ? 'rounded-md border border-neutral-900 bg-neutral-900 px-2 py-1 text-white' : 'btn !px-2'}>{t.label}</button>
-              ))}
-            </div>
-            {tool === 'link' && (
-              <label className="mt-2 flex items-center gap-1.5 text-xs">
-                <input type="checkbox" checked={twoWay} onChange={(e) => setTwoWay(e.target.checked)} />
-                Two-way link (both directions)
-              </label>
-            )}
-            <p className="mt-2 text-xs text-neutral-500">{hint}</p>
-            <div className="mt-2 flex gap-1">
-              <button className="btn flex-1 !px-2" disabled={network.nodes.length === 0} onClick={save}>Save file</button>
-              <button className="btn flex-1 !px-2" onClick={() => filePicker.current?.click()}>Open file</button>
-              <input ref={filePicker} type="file" accept=".json,application/json" className="hidden" aria-label="Network file"
-                onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) open(file) }} />
-            </div>
-            {fileError && <p role="alert" className="mt-1 text-xs text-red-700">{fileError}</p>}
-            {selected !== null && network.nodes[selected] ? (
-              <div className="mt-3 border-t border-neutral-200 pt-2">
-                <div className="mb-1 font-semibold">Node {selected + 1}</div>
-                <label className="block text-xs text-neutral-500">Starting value
-                  <input type="number" className="field text-sm text-neutral-900" value={Number.isNaN(network.nodes[selected].value) ? '' : network.nodes[selected].value}
-                    onChange={(e) => changeNetwork({ ...network, nodes: network.nodes.map((n, i) => (i === selected ? { ...n, value: e.target.valueAsNumber } : n)) })} />
-                </label>
-                <div className="mt-1 text-xs text-neutral-500">Sends to: {names(out(network, selected))}</div>
-                {!attackerIds.includes(selected) &&
-                  <button className="btn mt-2 w-full" disabled={out(network, selected).length === 0} onClick={() => addAttacker(selected)}>Make attacker</button>}
-                <button className="btn mt-1 w-full" onClick={() => deleteNode(selected)}>Delete node</button>
-              </div>
-            ) : null}
-          </section>
+      {active && (
+        <button className="panel px-3 py-2 text-left lg:hidden" onClick={() => document.getElementById('result')?.scrollIntoView({ block: 'start' })}>
+          <span className="block font-semibold">{verdict(active.result).title}</span>
+          <span className="block text-[13px] text-neutral-700">Run {active.id}{stale ? ', different setup' : ''}. {conditions(active.check).title}. Show details</span>
+        </button>
+      )}
 
-          <section className="panel">
-            <h2 className="heading">Attackers</h2>
-            {attackers.length === 0 && <p className="text-xs text-neutral-500">None. Every node follows the protocol.</p>}
-            {attackers.map((a) => (
-              <div key={a.node} className="mb-3 border-b border-neutral-200 pb-3 last:mb-0 last:border-0 last:pb-0">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold">Node {a.node + 1}</span>
-                  <button className="text-xs underline" onClick={() => changeAttackers(attackers.filter((b) => b.node !== a.node))}>remove</button>
-                </div>
-                <div className="mt-1 grid grid-cols-2 gap-2 text-xs text-neutral-500">
-                  <label>Lies at step
-                    <input type="number" min={0} className="field text-sm text-neutral-900" value={Number.isNaN(a.at) ? '' : a.at} onChange={(e) => patch(a.node, { at: e.target.valueAsNumber })} />
-                  </label>
-                  <label>Lie size
-                    <input type="number" className="field text-sm text-neutral-900" value={Number.isNaN(a.lie) ? '' : a.lie} onChange={(e) => patch(a.node, { lie: e.target.valueAsNumber })} />
-                  </label>
-                </div>
-                <div className="mt-2 text-xs text-neutral-500">Lies to</div>
-                <div className="flex flex-wrap gap-x-3">
-                  {out(network, a.node).map((r) => (
-                    <label key={r} className="flex items-center gap-1">
-                      <input type="checkbox" checked={a.recipients.includes(r)}
-                        onChange={(e) => patch(a.node, { recipients: e.target.checked ? [...a.recipients, r].sort((x, y) => x - y) : a.recipients.filter((x) => x !== r) })} />
-                      {r + 1}
-                    </label>
-                  ))}
-                </div>
-                <div className="mt-2 flex gap-2">
-                  <button className="btn flex-1" onClick={() => patch(a.node, { recipients: out(network, a.node) })}>Lie to all</button>
-                  <button className="btn flex-1" onClick={() => patch(a.node, { recipients: out(network, a.node).slice(-1) })}>Lie to one</button>
-                </div>
-              </div>
-            ))}
-          </section>
-        </aside>
-
-        <main className="order-first col-span-2 flex flex-col lg:min-h-0 gap-2 lg:order-none lg:col-span-1">
-          <div className="panel h-[420px] shrink-0 !p-0 lg:h-auto lg:min-h-0 lg:flex-[3] lg:shrink">
-            <NetworkView key={loads} network={network} attackers={attackerIds} run={run} step={step}
-              selected={tool === 'link' ? from : selected} tool={tool} onNode={onNode} onPane={onPane}
+      {/* wide: three columns; narrow: drawing and chart first, panels under them */}
+      <div className="grid min-h-0 flex-1 auto-rows-max grid-cols-1 content-start gap-2 overflow-y-auto md:grid-cols-2 lg:auto-rows-auto lg:grid-cols-[290px_minmax(0,1fr)_320px] lg:content-stretch lg:overflow-hidden">
+        <LeftPanel tab={tab} setTab={setTab} exp={exp} presets={presets} busy={busy} canCompare={canCompare}
+          onPreset={loadPreset} onChange={edit} onSelect={(i) => { setTool('select'); setSelected(i) }} onCompare={compareRecipients}
+          problem={where} onAddNode={addNodeByButton} onAddLink={(a, b, both) => apply(addLink(draft, a, b, both))} />
+        <main className="order-first flex flex-col gap-2 md:col-span-2 lg:order-none lg:col-span-1 lg:min-h-0">
+          <div className="h-[440px] shrink-0 lg:h-auto lg:min-h-0 lg:flex-[1.35] lg:shrink">
+            <Canvas view={view} network={network} attackers={attackerIds} run={shown} step={shownStep} selected={node}
+              tool={tool} twoWay={twoWay} from={from} check={check} accusations={shown ? arrows(shown, shownStep, node, allArrows) : []}
+              setTool={setTool} setTwoWay={setTwoWay} onNode={onNode} onPane={onPane} onGuide={() => setGuide(true)} onToggleAttacker={toggleAttacker}
               onLink={(a, b) => { if (tool === 'delete') apply(removeLink(draft, a, b)) }}
-              onMove={(i, x, y) => setNetwork((n) => moveNode(n, i, x, y))} />
-            </div>
-          <div className="flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs">
-              {(Object.keys(STATE) as NodeState[]).map((k) => (
-                <div key={k} className="flex items-center gap-1.5">
-                  <span className="flex h-4 w-4 items-center justify-center rounded-full border-2 text-[9px] font-bold"
-                    style={{ borderColor: STATE[k].colour, background: k === 'normal' ? '#fff' : STATE[k].colour, color: k === 'accused' ? '#191919' : '#fff' }}>{STATE[k].mark}</span>
-                  {STATE[k].label}
-                </div>
-              ))}
-              <div className="flex items-center gap-1.5"><span className="w-4 border-t-2 border-dashed border-[#8a5a00]" />Accusation of an honest node</div>
+              onMoveStart={() => { drags.current++ }}
+              onMove={(i, x, y) => apply({ network: moveNode(network, i, x, y), attackers }, `drag-${drags.current}`)} />
           </div>
-          <div className="panel flex h-[320px] shrink-0 flex-col lg:h-auto lg:min-h-0 lg:flex-[2] lg:shrink">
-            {run ? (
-              <>
-                <div className="flex items-center gap-2">
-                  <button className="btn w-20" onClick={() => { if (!playing && step >= run.steps) setStep(0); setPlaying(!playing) }}>{playing ? 'Pause' : 'Play'}</button>
-                  <button className="btn" aria-label="Back one step" disabled={step === 0} onClick={() => { setPlaying(false); setStep(step - 1) }}>‹</button>
-                  <button className="btn" aria-label="Forward one step" disabled={step === run.steps} onClick={() => { setPlaying(false); setStep(step + 1) }}>›</button>
-                  <input aria-label="Step" type="range" className="flex-1" min={0} max={run.steps} value={step} onChange={(e) => { setPlaying(false); setStep(Number(e.target.value)) }} />
-                  <span className="w-24 text-right tabular-nums">step {step} / {run.steps}</span>
-                </div>
-                <div className="min-h-0 flex-1"><RunChart network={network} run={run} step={step} selected={selected} onStep={(s) => { setPlaying(false); setStep(s) }} /></div>
-                <div className="text-xs text-neutral-500">Each line is one node's estimate; dashed lines are attackers. Colours show each node's state at the end of the run.
-                  {undefinedFrom(run).map((u) => <span key={u.node} className="ml-2 font-semibold text-neutral-900">Node {u.node + 1}: estimate undefined from step {u.step}.</span>)}
-                </div>
-              </>
-            ) : <p className="m-auto text-neutral-500">Press Run to see the estimates over time.</p>}
+          <div className="h-[480px] shrink-0 md:h-[420px] lg:h-auto lg:min-h-[300px] lg:flex-1 lg:shrink">
+            <Timeline run={active} stale={stale} step={shownStep} playing={playing} selected={node} allArrows={allArrows}
+              onStep={step_} onAllArrows={setAllArrows}
+              onPlay={togglePlay} />
           </div>
         </main>
-
-        <aside className="flex flex-col gap-2 lg:overflow-y-auto">
-          <section className="panel">
-            <h2 className="heading">Check and run</h2>
-            <div className="grid grid-cols-2 gap-2 text-xs text-neutral-500">
-              <label>Algorithm
-                <select className="field text-sm text-neutral-900" value={algorithm} onChange={(e) => { setAlgorithm(Number(e.target.value) as Algorithm); clearRun() }}>
-                  <option value={1}>1: averaging</option><option value={2}>2: shared</option><option value={3}>3: distributed</option>
-                </select>
-              </label>
-              <label>f (attacker limit)
-                <input type="number" min={0} max={MAX_F} className="field text-sm text-neutral-900" value={network.f}
-                  onChange={(e) => { const f = e.target.valueAsNumber; if (f >= 0 && f <= MAX_F) changeNetwork({ ...network, f: Math.round(f) }) }} />
-              </label>
-              <label className="col-span-2">Steps
-                <input type="number" min={1} max={MAX_STEPS} className="field text-sm text-neutral-900" value={Number.isNaN(steps) ? '' : steps} onChange={(e) => { setSteps(e.target.valueAsNumber); clearRun() }} />
-              </label>
-            </div>
-            {algorithm === 1 && <p className="mt-2 text-xs text-neutral-500">Algorithm 1 has no detector of its own, so it runs with perfect detection.</p>}
-            <button className="btn-primary mt-3 w-full" disabled={busy || problem !== null} onClick={start}>{busy ? 'Running…' : 'Run'}</button>
-            {(problem || error) && <p role="alert" className="mt-2 text-xs text-red-700">{problem ?? error}</p>}
-          </section>
-
-          {run && (
-            <section className="panel">
-              <h2 className="heading">Result</h2>
-              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-                <dt className="text-neutral-500">Correct average</dt><dd className="font-semibold">{fmt(run.target)}</dd>
-                <dt className="text-neutral-500">Final error</dt><dd className="font-semibold">{fmt(run.summary.final_error)}</dd>
-                <dt className="text-neutral-500">Attackers flagged</dt><dd className="font-semibold">{names(run.summary.attackers_flagged)}</dd>
-                <dt className="text-neutral-500">Honest accused</dt><dd className="font-semibold">{run.summary.honest_accused.length ? '⚠ ' : ''}{names(run.summary.honest_accused)}</dd>
-              </dl>
-              {accusations.length > 0 && (
-                <>
-                  <h3 className="heading mt-3">Honest accusations up to step {step}</h3>
-                  <ul className="max-h-40 overflow-y-auto text-xs">
-                    {accusations.map((e) => <li key={`${e.by}-${e.whom}`}>Step {e.step}: node {e.by + 1} accused node {e.whom + 1} ({e.reason})</li>)}
-                  </ul>
-                </>
-              )}
-            </section>
-          )}
-
-          <section className="panel">
-            <h2 className="heading">Paper's conditions</h2>
-            {!check ? <p className="text-xs text-neutral-500">{network.nodes.length === 0 || inputProblem(network, attackers, 1) ? 'Nothing to check yet.' : 'Checking…'}</p> : (
-              <>
-                <p className="mb-2 font-semibold">{VERDICT[check.verdict]}</p>
-                <ul className="space-y-2">
-                  {check.checks.map((c) => (
-                    <li key={c.name}>
-                      <span className={`mr-1 rounded px-1 text-[10px] font-bold ${c.passed === true ? 'bg-green-100 text-green-900' : c.passed === false ? 'bg-red-100 text-red-900' : 'bg-neutral-200'}`}>
-                        {c.passed === true ? 'PASS' : c.passed === false ? 'FAIL' : '????'}
-                      </span>
-                      {c.name}<div className="text-xs text-neutral-500">{c.detail}</div>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </section>
-        </aside>
+        <Inspector exp={exp} runs={runs} active={active} stale={stale} step={shownStep} selected={node} picked={picked}
+          onChange={edit} onAddAttacker={addAttacker} onDelete={deleteNode}
+          onOpenRun={(id) => { const r = runs.find((x) => x.id === id); if (r) show(r) }}
+          onRestore={() => active && replace(active.experiment, true)}
+          removed={removed} onUndoRemove={undoRemove} saveFailed={saveFailed} onMoreSteps={moreSteps}
+          onRemoveLink={(a, b) => apply(removeLink(draft, a, b))}
+          onPick={(id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id].slice(-2)))}
+          onCompare={() => picked.length === 2 && setComparing([Math.min(...picked), Math.max(...picked)])}
+          onRemoveRun={removeRun}
+          onExport={exportRun} />
       </div>
+
+      {guide && <Guide onClose={() => setGuide(false)} />}
+      {pair && pair[0] && pair[1] && <Compare runs={[pair[0], pair[1]]} onClose={() => setComparing(null)} />}
     </div>
   )
 }
