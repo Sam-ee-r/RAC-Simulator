@@ -69,3 +69,9 @@ def test_the_built_page_is_served_next_to_the_api(tmp_path):
     assert "page" in both.get("/").text
     assert both.get("/api/presets").status_code == 200
     assert both.get("/api/nope").status_code == 404
+
+
+def test_version_identifies_the_simulator():
+    reply = client.get("/api/version").json()
+    assert set(reply) == {"rac_sim", "python", "numpy"}
+    assert len(reply["rac_sim"]) == 12 and int(reply["rac_sim"], 16) >= 0

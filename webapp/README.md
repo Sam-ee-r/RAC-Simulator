@@ -1,8 +1,8 @@
 # RAC network builder (web app)
 
 Design: [../docs/plans/2026-12-03-web-frontend-design.md](../docs/plans/2026-12-03-web-frontend-design.md).
-The page is a workbench: build or load a network, add an attack, run it, step through the result,
-compare two runs, and export the data. Design: [workbench](../docs/plans/2026-12-05-workbench-design.md).
+The page is a workbench: build or load a network, add an attack, run it, watch or step through the result,
+compare two runs, and export the data. Design: [visual system](../DESIGN.md) and [plan](../docs/plans/2026-12-05-instrument-design.md).
 
 ## Run
 
@@ -32,6 +32,7 @@ reply, remake them with `python -m webapp.examples.make`.
 
 | Request | Reply |
 |---|---|
+| `GET /api/version` | `{rac_sim, python, numpy}`: a fingerprint of the simulator's source and versions |
 | `GET /api/presets` | `[{name, title}]` |
 | `GET /api/presets/{name}?seed=7` | `{name, title, algorithm, network, seed?}` |
 | `POST /api/check` | `{verdict, checks: [{name, passed, detail}]}` |

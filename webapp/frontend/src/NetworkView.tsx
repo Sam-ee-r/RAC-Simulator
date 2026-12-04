@@ -10,7 +10,7 @@ const R = 24                                            // node radius
 const CANVAS = '#08090b'
 
 type CircleData = { label: number; text: string; value: number | null; state: NodeState; selected: boolean; brief: boolean; dim: boolean
-  viewer: boolean; split: number | null; card: ReactNode; cardLeft: boolean; cardUp: boolean; halo: string | null; tween: number }
+  viewer: boolean; split: number | null; liar: number | null; card: ReactNode; cardLeft: boolean; cardUp: boolean; halo: string | null; tween: number }
 type Point = { x: number; y: number }
 type LinkData = { a: Point; b: Point; both: boolean; reason?: string; faded?: number; lie?: boolean }
 
@@ -38,6 +38,7 @@ function CountUp({ value, ms, fallback }: { value: number | null; ms: number; fa
 /** Outer ring of a two-faced attacker: red for the share of neighbours lied to, blue for the rest. */
 function SplitRing({ lied }: { lied: number }) {
   const r = R + 6, c = 2 * Math.PI * r, gap = 3
+  lied = Math.min(0.85, Math.max(lied, 0.2))           // keep a lone deceived neighbour visible
   const red = Math.max(lied * c - gap, 2), blue = Math.max((1 - lied) * c - gap, 2)
   return (
     <svg className="pointer-events-none absolute" width={2 * r + 6} height={2 * r + 6} style={{ left: -9, top: -9 }} aria-hidden="true">
@@ -62,6 +63,11 @@ function Circle({ data }: NodeProps<Node<CircleData>>) {
         outline: data.viewer ? '2px dashed #2dd4bf' : undefined, outlineOffset: data.viewer ? 5 : undefined, boxShadow: ring }}>
       {data.split !== null && <SplitRing lied={data.split} />}
       {data.halo && !data.selected && <span aria-hidden="true" className="pointer-events-none absolute -inset-[8px] rounded-full border-2 transition-[border-color] duration-500" style={{ borderColor: data.halo }} />}
+      {data.liar !== null && (
+        <span title={`Hears the lie from node ${data.liar + 1}`} className="absolute -bottom-1.5 -left-1.5 flex h-4 w-4 items-center justify-center" aria-hidden="true">
+          <span className="h-2.5 w-2.5 rotate-45 rounded-[2px] border border-[#08090b] bg-attacker" />
+        </span>
+      )}
       {data.state === 'accused' && data.tween > 0 && <span key={data.state} aria-hidden="true" className="pulse-once pointer-events-none absolute -inset-[3px] rounded-full" />}
       {data.card && (
         <NodeToolbar isVisible position={data.cardLeft ? Position.Left : Position.Right} align={data.cardUp ? 'end' : 'start'} offset={data.split !== null ? 22 : 14}>
@@ -130,6 +136,8 @@ interface Props {
   attackers: number[]
   /** share of out-neighbours lied to, for attackers that lie to only some of them */
   splits: Record<number, number>
+  /** neighbours an attacker lies to while telling others the truth: recipient -> attacker */
+  deceived: Record<number, number>
   liars: Attacker[]
   /** how long messages take to travel, in ms; 0 means no animation */
   travel: number
@@ -147,7 +155,7 @@ interface Props {
   onMove: (node: number, x: number, y: number) => void
 }
 
-export default function NetworkView({ network, attackers, splits, liars, travel, run, step: target, selected, viewAs, tool, accusations: shown, card, onMoveStart, onNode, onPane, onLink, onMove }: Props) {
+export default function NetworkView({ network, attackers, splits, deceived, liars, travel, run, step: target, selected, viewAs, tool, accusations: shown, card, onMoveStart, onNode, onPane, onLink, onMove }: Props) {
   const flow = useRef<ReactFlowInstance<Node<CircleData>, Edge<LinkData>> | null>(null)
   // fit once for a loaded network; a blank canvas must not jump when its first node appears
   const [fit] = useState(() => network.nodes.length > 0)
@@ -197,13 +205,13 @@ export default function NetworkView({ network, attackers, splits, liars, travel,
   const text = (i: number) => run && run.estimates[step][i] === null ? 'undef.' : fmt(run ? run.estimates[step][i] : network.nodes[i].value)
   const nodes: Node<CircleData>[] = network.nodes.map((n, i) => ({
     id: String(i), type: 'circle', position: { x: n.x, y: n.y },
-    ariaLabel: `Node ${i + 1}, ${STATE[state(i)].label}${viewing && i !== viewAs ? ` as seen by node ${viewAs + 1}` : ''}, value ${text(i)}`,
+    ariaLabel: `Node ${i + 1}, ${STATE[state(i)].label}${viewing && i !== viewAs ? ` as seen by node ${viewAs + 1}` : ''}${!viewing && deceived[i] !== undefined ? `, hears the lie from node ${deceived[i] + 1}` : ''}, value ${text(i)}`,
     width: 2 * R, height: 2 * R,
     data: { label: i + 1, state: state(i), selected: selected === i, brief: dense && selected !== i, text: text(i),
       value: run ? run.estimates[step][i] : n.value, tween: run ? Math.round(travel * 0.8) : 0,
       halo: run && !viewing && honest.includes(i) ? shade(run.estimates[step][i], lo, hi) : null,
       dim: viewing && i !== viewAs && !hears.has(i), viewer: viewing && i === viewAs,
-      split: viewing ? null : splits[i] ?? null, card: selected === i ? card : null, cardLeft: n.x > middle, cardUp: n.y > middleY },
+      split: viewing ? null : splits[i] ?? null, liar: viewing ? null : deceived[i] ?? null, card: selected === i ? card : null, cardLeft: n.x > middle, cardUp: n.y > middleY },
   }))
   const links: Edge<LinkData>[] = drawnLinks(network.links).map((l) => ({
     id: `l${l.from}-${l.to}`, type: 'arrow', source: String(l.from), target: String(l.to),
@@ -256,7 +264,7 @@ export default function NetworkView({ network, attackers, splits, liars, travel,
     {run && !viewing && (() => {
       const s = spread(run, step)
       return (
-        <p className="pointer-events-none absolute left-2 top-2 rounded-md border border-line bg-panel/90 px-2 py-1 font-mono text-xs">
+        <p title="Largest minus smallest estimate of the honest nodes; zero means they agree" className="absolute left-2 top-2 rounded-md border border-line bg-panel/90 px-2 py-1 font-mono text-xs">
           <span className="text-ink-2">spread </span>{s === null ? 'undefined' : fmt(s)}<span className="text-ink-2"> · step </span>{step}
         </p>
       )

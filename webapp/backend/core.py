@@ -1,13 +1,38 @@
 """Turns requests into rac_sim calls and results into plain JSON data. No web code here."""
 from __future__ import annotations
 
+import hashlib
 import math
+import os
+import platform
 
+import numpy as np
+
+import rac_sim
 from rac_sim import (Algorithm2, Algorithm3, Digraph, Equivocate, OracleDetector, check_network,
                      simulate)
 
 from .models import CheckRequest, RunRequest
 from .presets import get_preset, list_presets          # noqa: F401  (part of this interface)
+
+
+def _fingerprint(folder: str) -> str:
+    """Short hash of the Python files in a folder; the same on every system."""
+    digest = hashlib.sha256()
+    for name in sorted(f for f in os.listdir(folder) if f.endswith(".py")):
+        with open(os.path.join(folder, name), "rb") as fh:
+            digest.update(name.encode() + b"\0" + fh.read().replace(b"\r\n", b"\n"))
+    return digest.hexdigest()[:12]
+
+
+# taken at start-up, like the code it describes
+VERSION = {"rac_sim": _fingerprint(os.path.dirname(rac_sim.__file__)),
+           "python": platform.python_version(), "numpy": np.__version__}
+
+
+def version() -> dict:
+    """What produces the results, so an exported run can be matched to the code."""
+    return dict(VERSION)
 
 
 def build(req: CheckRequest):

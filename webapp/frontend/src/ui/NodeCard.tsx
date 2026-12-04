@@ -6,6 +6,7 @@ import type { RunReply } from '../types'
 import { Dot, names } from './common'
 
 interface Props {
+  docked?: boolean
   exp: Experiment; node: number; run: RunReply | null; step: number
   onChange: (next: Experiment, tag?: string) => void; onToggleAttacker: (node: number) => void
   onDelete: (node: number) => void; onRemoveLink: (a: number, b: number) => void; onClose: () => void
@@ -25,7 +26,7 @@ function Entries({ list, attackers }: { list: ReturnType<typeof grouped>; attack
 }
 
 /** Details of one node, floating beside it on the canvas. */
-export default function NodeCard({ exp, node, run, step, onChange, onToggleAttacker, onDelete, onRemoveLink, onClose }: Props) {
+export default function NodeCard({ docked, exp, node, run, step, onChange, onToggleAttacker, onDelete, onRemoveLink, onClose }: Props) {
   const n = exp.network.nodes[node]
   const liar = exp.attackers.some((a) => a.node === node)
   const sends = out(exp.network, node)
@@ -33,7 +34,7 @@ export default function NodeCard({ exp, node, run, step, onChange, onToggleAttac
   const state = run ? nodeState(node, step, run.attackers, run) : liar ? 'attacker' : 'normal'
   const story = run ? nodeStory(run, node, step) : null
   return (
-    <div role="dialog" aria-label={`Node ${node + 1}`} className="nodrag nopan nowheel panel max-h-[16rem] w-64 lg:max-h-[min(22rem,60vh)] cursor-default overflow-y-auto p-3 text-[13px] shadow-[0_8px_24px_rgb(0_0_0/0.45)]"
+    <div role="dialog" aria-label={`Node ${node + 1}`} className={`nodrag nopan nowheel panel cursor-default p-3 text-[13px] ${docked ? 'w-full' : 'max-h-[min(22rem,60vh)] w-64 overflow-y-auto shadow-[0_8px_24px_rgb(0_0_0/0.45)]'}`}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
       <div className="flex items-center gap-2">
         <Dot state={state} />

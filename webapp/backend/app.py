@@ -29,6 +29,10 @@ def create_app(static_dir: str = DIST, allowed_hosts=LOCAL_HOSTS) -> FastAPI:
         return JSONResponse({"detail": [{"loc": list(e["loc"]), "msg": e["msg"]}
                                         for e in exc.errors()]}, status_code=422)
 
+    @app.get("/api/version")
+    def version():
+        return core.version()
+
     @app.get("/api/presets")
     def presets():
         return core.list_presets()

@@ -29,10 +29,17 @@ export default function Guide({ onClose }: { onClose: () => void }) {
       </ul>
       <H>Keys</H>
       <p>Cmd or Ctrl with K opens the command bar: type a preset, an action, a step number or "node 3". V select, N add node, L add link, D delete, A make the selected node an attacker or stop it, Esc cancel, left and right arrows to step through a run, Space to play or pause, Cmd or Ctrl with Z to undo (add Shift to redo), Cmd or Ctrl with Enter to run.</p>
+      <H>Reading a run</H>
+      <ul className="list-disc space-y-1 pl-5">
+        <li>Each step, small dots travel along every link: each node sends its values to all its neighbours. A red diamond is the attacker's false message.</li>
+        <li>A two-faced attacker has a ring split in red and blue: the more red, the more of its neighbours it lies to. The neighbours it lies to carry a small red diamond.</li>
+        <li>The thin ring around each honest node takes a shade from its estimate. When the shades match, the nodes agree.</li>
+        <li>Spread, in the corner of the drawing, is the largest minus the smallest estimate of the honest nodes. It falls to zero when they agree.</li>
+      </ul>
       <H>Story mode</H>
       <p>After a run, Story (next to Play) replays it slowly and stops at each key moment, such as the lie, the first detection and the first accusation, with a short explanation. Space continues, Esc leaves.</p>
       <H>Repeating results</H>
-      <p>Runs are deterministic. Save keeps the network, attack and settings. Export, under a result, saves the settings together with every value. The list of runs is cleared when the page is closed.</p>
+      <p>Runs are deterministic. Save keeps the network, attack and settings. Export, under a result, saves the settings together with every value and a fingerprint of the simulator that produced them. The list of runs is cleared when the page is closed.</p>
     </Modal>
   )
 }

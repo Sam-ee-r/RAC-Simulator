@@ -27,7 +27,14 @@ export default function Inspector(p: Props) {
   const events = active ? happenings(active.result, active.experiment.attackers, (n) => out(active.experiment.network, n)) : []
   const current = events.reduce((at, e, i) => (e.step <= step ? i : at), -1)
   const feed = useRef<HTMLOListElement>(null)
-  useEffect(() => { feed.current?.querySelector('[aria-current="step"]')?.scrollIntoView({ block: 'nearest' }) }, [current])
+  // keep the current event in view inside the list, without scrolling the page
+  useEffect(() => {
+    const list = feed.current, item = list?.querySelector('[aria-current="step"]')?.closest('li')
+    if (!list || !item) return
+    if (item.offsetTop < list.scrollTop || item.offsetTop + item.offsetHeight > list.scrollTop + list.clientHeight) {
+      list.scrollTop = item.offsetTop - list.clientHeight / 2
+    }
+  }, [current])
   const Shield = paper?.inside === true ? ShieldCheck : paper?.inside === false ? ShieldAlert : ShieldQuestion
 
   return (
@@ -72,7 +79,7 @@ export default function Inspector(p: Props) {
       <section className="panel flex min-h-[160px] flex-1 flex-col">
         <h2 className="border-b border-line px-3 py-2 text-[17px] font-medium">What happened</h2>
         {!active ? <p className="muted p-3">Lies, detections and accusations are listed here in order. Click one to jump to its step.</p> : (
-          <ol ref={feed} className={`min-h-0 flex-1 overflow-y-auto p-2 ${stale ? 'opacity-70' : ''}`}>
+          <ol ref={feed} className={`relative min-h-0 flex-1 overflow-y-auto p-2 ${stale ? 'opacity-70' : ''}`}>
             {events.length === 0 && <li className="muted p-1">Nothing notable happened.</li>}
             {events.map((e, i) => (
               <li key={`${e.step}-${e.kind}-${i}`} className="relative pl-5">

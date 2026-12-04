@@ -180,3 +180,12 @@ def test_check_says_unverified_above_20_nodes():
     out = core.check(CheckRequest(network=p["network"], algorithm=3))
     assert out["verdict"] == "unverified"
     assert any(c["passed"] is None for c in out["checks"])
+
+
+def test_simulator_fingerprint_follows_the_source(tmp_path):
+    (tmp_path / "a.py").write_bytes(b"x = 1\n")
+    first = core._fingerprint(str(tmp_path))
+    (tmp_path / "a.py").write_bytes(b"x = 1\r\n")                  # a Windows checkout
+    assert core._fingerprint(str(tmp_path)) == first
+    (tmp_path / "a.py").write_bytes(b"x = 2\n")
+    assert core._fingerprint(str(tmp_path)) != first

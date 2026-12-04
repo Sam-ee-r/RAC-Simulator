@@ -25,3 +25,6 @@ export interface RunReply {
   log: LogEntry[]
   summary: { honest_accused: number[]; attackers_flagged: number[]; final_error: number | null }
 }
+
+/** What produced a result: a fingerprint of the simulator's source and the main versions. */
+export interface Simulator { rac_sim: string; python: string; numpy: string }

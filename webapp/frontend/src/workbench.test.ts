@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EMPTY, experimentText, parseExperiment, runKey, type Experiment } from './experiment'
-import { accusationsCsv, estimatesCsv, fileStem, forPrint } from './export'
+import { accusationsCsv, estimatesCsv, figure, fileStem, forPrint, resultJson } from './export'
 import { change, redo, start, undo } from './history'
 import { conditions } from './conditions'
 import { findProblem } from './model'
@@ -143,6 +143,23 @@ describe('undo and export', () => {
     expect(undo(undo(h)).present).toBe(1)
     expect(redo(undo(h)).present).toBe(4)
     expect(change(undo(h), 9).future).toEqual([])
+  })
+  it('also converts the rgb() colours the browser writes into styles', () => {
+    expect(forPrint('<text style="fill: rgb(230, 232, 235);"/><text style="fill: rgb(154,161,171)"/>'))
+      .toBe('<text style="fill: #1c1c1a;"/><text style="fill: #55555a"/>')
+  })
+  it('makes a chart figure with a title, setup and key', () => {
+    const svg = figure('<svg/>', { width: 400, height: 200 }, 'Fig <5b> & more', 'Alg 3')
+    expect(svg).toContain('Fig &lt;5b&gt; &amp; more')
+    expect(svg).toContain('Alg 3')
+    expect(svg).toContain('honest node accused')
+    expect(svg).toContain('width="620"')
+    expect(svg).not.toContain('>undefined<')
+  })
+  it('records the simulator with an exported result', () => {
+    const sim = { rac_sim: 'abc', python: '3.12', numpy: '2.0' }
+    expect(JSON.parse(resultJson(experiment, run, 'now', null, sim)).simulator).toEqual(sim)
+    expect(JSON.parse(resultJson(experiment, run, 'now', null)).simulator).toBeNull()
   })
   it('writes CSV with blanks for undefined and 1-indexed nodes', () => {
     expect(estimatesCsv(run).split('\n').slice(0, 4)).toEqual(['step,node_1,node_2,node_3', '0,1,5,9', '1,2,4,9', '2,3,,9'])

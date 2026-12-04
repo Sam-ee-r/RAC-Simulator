@@ -1,13 +1,13 @@
 import { BookOpen, X } from 'lucide-react'
 import type { Chapter } from '../story'
 
-interface Props { chapter: Chapter | null; ending: { title: string; detail: string } | null; part: number; parts: number
+interface Props { docked?: boolean; chapter: Chapter | null; ending: { title: string; detail: string } | null; part: number; parts: number
   onNext: () => void; onExit: () => void }
 
 /** The caption Story mode shows at each key moment. */
-export default function StoryCaption({ chapter, ending, part, parts, onNext, onExit }: Props) {
+export default function StoryCaption({ docked, chapter, ending, part, parts, onNext, onExit }: Props) {
   return (
-    <div role="status" aria-live="polite" className="panel absolute inset-x-3 bottom-3 z-30 mx-auto max-w-lg border-accent/50 p-3 shadow-[0_8px_24px_rgb(0_0_0/0.45)]">
+    <div role="status" aria-live="polite" className={`panel border-accent/50 p-3 ${docked ? '' : 'absolute inset-x-3 bottom-3 z-30 mx-auto max-w-lg shadow-[0_8px_24px_rgb(0_0_0/0.45)]'}`}>
       <div className="flex items-center gap-2 text-xs text-ink-2">
         <BookOpen size={14} aria-hidden="true" className="text-accent" />
         <span>Story · {ending ? 'end' : <>step <span className="num">{chapter!.step}</span> · {part} of {parts}</>}</span>

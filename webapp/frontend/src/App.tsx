@@ -1,13 +1,13 @@
 import { CircleHelp, Search, FilePlus2, FolderOpen, GitCompareArrows, History as HistoryIcon, Maximize2, Minimize2, Play, Redo2, Save, SlidersHorizontal, Undo2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getPreset, getPresets, postCheck, postRun, ServerDown } from './api'
+import { getPreset, getPresets, getVersion, postCheck, postRun, ServerDown } from './api'
 import { addLink, addNode, MAX_NODES, moveNode, removeLink, removeNode, type Draft, type Tool } from './edit'
 import { EMPTY, experimentText, parseExperiment, runKey, type Experiment } from './experiment'
 import { conditions } from './conditions'
-import { accusationsCsv, download, estimatesCsv, fileStem, resultJson, svgText } from './export'
+import { accusationsCsv, download, estimatesCsv, figure, fileStem, resultJson, svgText } from './export'
 import { change, redo, start, undo, type History } from './history'
 import { arrows, happenings, landmarks, verdict } from './insights'
-import { findProblem, inputProblem, MAX_STEPS, out, twoFaced } from './model'
+import { findProblem, inputProblem, MAX_STEPS, nodeState, out, twoFaced } from './model'
 import { loadRuns, saveRuns } from './store'
 import { prefersLessMotion, SPEEDS, TIMING, type Speed } from './motion'
 import type { CheckReply, PresetName, RunReply } from './types'
@@ -17,7 +17,7 @@ import Drawer, { type DrawerTab } from './ui/Drawer'
 import Guide from './ui/Guide'
 import Inspector from './ui/Inspector'
 import LeftPanel, { type Tab } from './ui/LeftPanel'
-import { type Run } from './ui/runs'
+import { runLabel, type Run } from './ui/runs'
 import RunsPanel from './ui/RunsPanel'
 import NodeCard from './ui/NodeCard'
 import CommandBar from './ui/CommandBar'
@@ -45,7 +45,15 @@ export default function App() {
   const { network, attackers } = exp
   const [presets, setPresets] = useState<PresetName[]>([])
   const [sections, setSections] = useState<Record<Tab, boolean>>({ Network: true, Attack: true, Settings: false })
-  const [side, setSide] = useState<'setup' | 'runs' | null>(() => (window.innerWidth >= 1100 ? 'setup' : null))
+  // from 1240 px there is room for a side panel beside the network; below it the panel floats over
+  const [roomy, setRoomy] = useState(() => window.matchMedia('(min-width: 1240px)').matches)
+  const [side, setSide] = useState<'setup' | 'runs' | null>(() => (window.matchMedia('(min-width: 1240px)').matches ? 'setup' : null))
+  useEffect(() => {
+    const m = window.matchMedia('(min-width: 1240px)')
+    const listen = () => { setRoomy(m.matches); setSide(m.matches ? 'setup' : null) }
+    m.addEventListener('change', listen)
+    return () => m.removeEventListener('change', listen)
+  }, [])
   const [focus, setFocus] = useState(false)
   const [drawer, setDrawer] = useState(false)
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('Events')
@@ -71,6 +79,13 @@ export default function App() {
     try { const s = localStorage.getItem('rac-speed') as Speed | null; return s && SPEEDS.includes(s) ? s : 'normal' } catch { return 'normal' }
   })
   const [cmdOpen, setCmdOpen] = useState(false)
+  const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 1023px)').matches)
+  useEffect(() => {
+    const m = window.matchMedia('(max-width: 1023px)')
+    const listen = () => setNarrow(m.matches)
+    m.addEventListener('change', listen)
+    return () => m.removeEventListener('change', listen)
+  }, [])
   const [story, setStory] = useState<number | null>(null)            // index of the next chapter
   const [caption, setCaption] = useState<Chapter | 'end' | null>(null)
   const setSpeed = (s: Speed) => { setSpeedState(s); try { localStorage.setItem('rac-speed', s) } catch { /* not kept */ } }
@@ -184,20 +199,29 @@ export default function App() {
         runIds.current = Math.max(runIds.current, ...saved.map((r) => r.id))
         setRuns((now) => [...saved.filter((r) => !now.some((n) => n.id === r.id)), ...now])
         setStored(true)
+        let last: number | null = null
+        try { last = Number(localStorage.getItem('rac-active')) || null } catch { /* not kept */ }
+        const again = saved.find((r) => r.id === last)
+        if (again) setActiveId((now) => { if (now === null) { setStep(opening(again.result)); return again.id } return now })
       })
       .catch(() => setSaveFailed(true))
   }, [])
+  useEffect(() => {
+    if (!stored) return
+    try { if (activeId === null) localStorage.removeItem('rac-active'); else localStorage.setItem('rac-active', String(activeId)) } catch { /* not kept */ }
+  }, [activeId, stored])
   useEffect(() => {
     if (!stored) return
     saveRuns(runs).then(() => setSaveFailed(false)).catch(() => setSaveFailed(true))
   }, [runs, stored])
 
   async function execute(e: Experiment): Promise<Run> {
-    const [result, paper] = await Promise.all([
+    const [result, paper, simulator] = await Promise.all([
       postRun(e.network, e.algorithm, e.attackers, e.steps),
       postCheck(e.network, e.algorithm, e.attackers, new AbortController().signal),
+      getVersion().catch(() => null),                  // an older server: leave it unrecorded
     ])
-    return { id: ++runIds.current, experiment: e, result, check: paper, ranAt: new Date().toISOString() }
+    return { id: ++runIds.current, experiment: e, result, check: paper, simulator, ranAt: new Date().toISOString() }
   }
   const show = (r: Run) => { setActiveId(r.id); setStep(opening(r.result)); setPlaying(false); setViewAs(null) }
 
@@ -263,7 +287,11 @@ export default function App() {
     else if (tool === 'link') {
       if (from === null) setFrom(i)
       else { apply(addLink(draft, from, i, twoWay)); setFrom(null) }
-    } else setSelected(i)
+    } else {
+      setSelected(i)
+      if (narrow) setTimeout(() => document.querySelector(`[role=dialog][aria-label="Node ${i + 1}"]`)
+        ?.scrollIntoView({ block: 'nearest', behavior: prefersLessMotion() ? 'auto' : 'smooth' }), 80)
+    }
   }
   const onPane = (x: number, y: number) => {
     if (tool !== 'node') { setSelected(null); setFrom(null) }
@@ -284,7 +312,7 @@ export default function App() {
       e.preventDefault(); if (caption === 'end') exitStory(); else nextChapter(); return
     }
     if (mod && e.key === 'Enter') { e.preventDefault(); run(); return }
-    if (e.key === 'Escape') { setTool('select'); setSelected(null); setViewAs(null); return }
+    if (e.key === 'Escape') { setTool('select'); setSelected(null); setViewAs(null); if (!roomy && !narrow) setSide(null); return }
     if (e.target instanceof Element && e.target.closest('input, select, textarea')) return
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) goForward(); else goBack(); return }
     if (mod || e.altKey) return
@@ -313,11 +341,16 @@ export default function App() {
     if (!active) return
     if (kind === 'chart') {
       const svg = document.querySelector<SVGSVGElement>('#run-chart svg.recharts-surface')
-      if (svg) download(`${fileStem(active.experiment.name)}-run${active.id}-chart.svg`, svgText(svg), 'image/svg+xml')
+      if (!svg) return
+      const e = active.experiment
+      const picture = figure(svgText(svg), svg.getBoundingClientRect(), `${e.name}, run ${active.id}`,
+        `${runLabel(e)}, f = ${e.network.f}. Line styles show each node's state at step ${shownStep}.`,
+        e.network.nodes.some((_, i) => nodeState(i, shownStep, active.result.attackers, active.result) === 'undefined'))
+      download(`${fileStem(e.name)}-run${active.id}-chart.svg`, picture, 'image/svg+xml')
       return
     }
     const stem = `${fileStem(active.experiment.name)}-run${active.id}`
-    if (kind === 'json') download(`${stem}.json`, resultJson(active.experiment, active.result, active.ranAt, active.check), 'application/json')
+    if (kind === 'json') download(`${stem}.json`, resultJson(active.experiment, active.result, active.ranAt, active.check, active.simulator ?? null), 'application/json')
     else if (kind === 'values') download(`${stem}-values.csv`, estimatesCsv(active.result), 'text/csv')
     else download(`${stem}-accusations.csv`, accusationsCsv(active.result), 'text/csv')
   }
@@ -347,6 +380,15 @@ export default function App() {
     ...(viewAs !== null ? [{ id: 'view-all', label: 'View as everyone', group: 'View', run: () => setViewAs(null) }] : []),
     { id: 'guide', label: 'Guide', group: 'Help', run: () => setGuide(true) },
   ]
+  const storyCaption = story !== null && caption !== null ? (
+    <StoryCaption docked={narrow} chapter={caption === 'end' ? null : caption} part={Math.min(story + 1, plot.length)} parts={plot.length}
+      ending={caption === 'end' && active ? { title: verdict(active.result).title, detail: verdict(active.result).detail } : null}
+      onNext={nextChapter} onExit={exitStory} />
+  ) : null
+  const nodeCard = node === null ? null : (
+    <NodeCard docked={narrow} exp={exp} node={node} run={shown} step={shownStep} onChange={edit} onToggleAttacker={toggleAttacker}
+      onDelete={deleteNode} onRemoveLink={(a, b) => apply(removeLink(draft, a, b))} onClose={() => setSelected(null)} />
+  )
   const pair = comparing && comparing.map((id) => runs.find((r) => r.id === id))
   const message = down ? '' : problem ?? error
   const where = findProblem(network, attackers, exp.steps)
@@ -358,7 +400,8 @@ export default function App() {
     </button>
   )
   const left = focus ? null : side
-  const cols = left ? 'lg:grid-cols-[272px_minmax(0,1fr)_312px]' : 'lg:grid-cols-[minmax(0,1fr)_312px]'
+  const cols = left ? 'lg:grid-cols-[minmax(0,1fr)_288px] roomy:grid-cols-[256px_minmax(0,1fr)_288px] wide:grid-cols-[272px_minmax(0,1fr)_312px]'
+    : 'lg:grid-cols-[minmax(0,1fr)_288px] wide:grid-cols-[minmax(0,1fr)_312px]'
 
   return (
     <div className="flex h-full">
@@ -418,7 +461,10 @@ export default function App() {
         )}
 
         {/* wide: panels beside the network; narrow: the network first, panels under it */}
-        <div className={`grid min-h-0 flex-1 auto-rows-max grid-cols-1 content-start gap-2 overflow-y-auto lg:auto-rows-auto lg:content-stretch lg:overflow-hidden ${focus ? 'lg:grid-cols-1' : cols}`}>
+        <div className={`relative grid min-h-0 flex-1 auto-rows-max grid-cols-1 content-start gap-2 overflow-y-auto lg:auto-rows-auto lg:content-stretch ${focus ? 'lg:grid-cols-1' : cols}`}>
+          {left && (
+          <div className="flex min-h-0 flex-col gap-1 [&>aside]:flex-1 lg:max-roomy:absolute lg:max-roomy:inset-y-0 lg:max-roomy:left-0 lg:max-roomy:z-40 lg:max-roomy:w-72 lg:max-roomy:rounded-lg lg:max-roomy:bg-base lg:max-roomy:p-1 lg:max-roomy:shadow-[0_8px_24px_rgb(0_0_0/0.6)]">
+          {!roomy && !narrow && <button className="btn self-end" onClick={() => setSide(null)}>Close panel (Esc)</button>}
           {left === 'setup' && (
             <LeftPanel open={sections} onToggle={(t) => setSections((s) => ({ ...s, [t]: !s[t] }))} exp={exp} presets={presets} busy={busy} canCompare={canCompare}
               onPreset={loadPreset} onChange={edit} onSelect={(i) => { setTool('select'); setSelected(i) }} onCompare={compareRecipients}
@@ -431,32 +477,29 @@ export default function App() {
               onCompare={() => picked.length === 2 && setComparing([Math.min(...picked), Math.max(...picked)])}
               onRemove={removeRun} onUndoRemove={undoRemove} />
           )}
+          </div>
+          )}
           <main className="order-first flex flex-col gap-2 lg:order-none lg:min-h-0">
-            <div className="h-[460px] shrink-0 lg:h-auto lg:min-h-[300px] lg:flex-[1.6] lg:shrink">
+            <div className="h-[460px] shrink-0 lg:h-auto lg:min-h-[300px] lg:flex-[1.4] lg:shrink">
               <Canvas view={view} network={network} attackers={attackerIds} run={shown} step={shownStep} selected={node}
                 tool={tool} twoWay={twoWay} from={from} check={check} accusations={shown ? arrows(shown, shownStep, node, allArrows) : []}
                 setTool={setTool} setTwoWay={setTwoWay} onNode={onNode} onPane={onPane} onGuide={() => setGuide(true)}
                 onStart={loadPreset} viewAs={shown ? viewAs : null} setViewAs={setViewAs}
                 liars={attackers} travel={prefersLessMotion() ? 0 : story !== null ? (plot[story] && plot[story].step - shownStep > 3 ? 0 : TIMING.slow.travel) : TIMING[speed].travel}
-                overlay={story !== null && caption !== null ? (
-                  <StoryCaption chapter={caption === 'end' ? null : caption} part={Math.min(story + 1, plot.length)} parts={plot.length}
-                    ending={caption === 'end' && active ? { title: verdict(active.result).title, detail: verdict(active.result).detail } : null}
-                    onNext={nextChapter} onExit={exitStory} />
-                ) : null}
+                overlay={narrow ? null : storyCaption}
                 splits={Object.fromEntries(attackers.flatMap((a) => {
                   const two = twoFaced(network, a)
                   return two ? [[a.node, two.lied.length / (two.lied.length + two.told.length)]] : []
                 }))}
-                card={node === null ? null : (
-                  <NodeCard exp={exp} node={node} run={shown} step={shownStep} onChange={edit} onToggleAttacker={toggleAttacker}
-                    onDelete={deleteNode} onRemoveLink={(a, b) => apply(removeLink(draft, a, b))} onClose={() => setSelected(null)} />
-                )}
+                card={narrow ? null : nodeCard}
+                deceived={Object.fromEntries(attackers.flatMap((a) => (twoFaced(network, a)?.lied ?? []).map((r) => [r, a.node])))}
                 onLink={(a, b) => { if (tool === 'delete') apply(removeLink(draft, a, b)) }}
                 onMoveStart={() => { drags.current++ }}
                 onMove={(i, x, y) => apply({ network: moveNode(network, i, x, y), attackers }, `drag-${drags.current}`)} />
             </div>
-            <div className="h-[300px] shrink-0 lg:h-auto lg:min-h-[190px] lg:flex-1 lg:shrink">
-              <Timeline run={active} stale={stale} step={shownStep} playing={playing} selected={node} allArrows={allArrows} speed={speed} onSpeed={setSpeed} story={story !== null} onStory={startStory}
+            {narrow && (storyCaption || (tool === 'select' && nodeCard)) && <div className="space-y-2">{storyCaption}{tool === 'select' && nodeCard}</div>}
+            <div className="h-[320px] shrink-0 lg:h-auto lg:min-h-[250px] lg:flex-1 lg:shrink">
+              <Timeline run={active} stale={stale} step={shownStep} playing={playing} selected={node} allArrows={allArrows} speed={speed} onSpeed={setSpeed} story={story !== null} onStory={startStory} onRestore={() => active && replace(active.experiment, true)}
                 onStep={step_} onAllArrows={setAllArrows} onPlay={togglePlay} />
             </div>
             {!focus && (

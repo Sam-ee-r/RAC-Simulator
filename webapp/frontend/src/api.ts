@@ -1,4 +1,4 @@
-import type { Algorithm, Attacker, CheckReply, Network, Preset, PresetName, RunReply } from './types'
+import type { Algorithm, Attacker, CheckReply, Network, Preset, PresetName, RunReply, Simulator } from './types'
 
 export class ServerDown extends Error {}
 
@@ -18,6 +18,7 @@ async function call<T>(path: string, body?: unknown, signal?: AbortSignal): Prom
   throw new Error(Array.isArray(detail) ? detail.map((d: { msg: string }) => d.msg.replace(/^Value error, /, '')).join('; ') : String(detail))
 }
 
+export const getVersion = () => call<Simulator>('/api/version')
 export const getPresets = () => call<PresetName[]>('/api/presets')
 export const getPreset = (name: string) => call<Preset>(`/api/presets/${name}`)
 export const postCheck = (network: Network, algorithm: Algorithm, attackers: Attacker[], signal: AbortSignal) =>

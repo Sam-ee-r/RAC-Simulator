@@ -1,5 +1,5 @@
 import { CirclePlus, Eye, MousePointer2, ShieldAlert, ShieldCheck, ShieldQuestion, Spline, Trash2 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { MAX_NODES, type Tool } from '../edit'
 import { STATE, type NodeState } from '../model'
 import NetworkView from '../NetworkView'
@@ -11,6 +11,9 @@ export const TOOLS: { tool: Tool; label: string; key: string; Icon: typeof Mouse
   { tool: 'link', label: 'Add link', key: 'L', Icon: Spline }, { tool: 'delete', label: 'Delete', key: 'D', Icon: Trash2 },
 ]
 
+const SHORT: Record<NodeState, string> = { normal: 'Normal', attacker: 'Attacker', caught: 'Detected', accused: 'Accused', undefined: 'Undefined' }
+const Deceived = () => <span className="h-2.5 w-2.5 shrink-0 rotate-45 rounded-[2px] bg-attacker" aria-hidden="true" />
+
 interface Props {
   view: number; network: Network; attackers: number[]; run: RunReply | null; step: number; selected: number | null
   tool: Tool; twoWay: boolean; from: number | null; check: CheckReply | null; accusations: LogEntry[]
@@ -18,11 +21,19 @@ interface Props {
   onNode: (i: number) => void; onPane: (x: number, y: number) => void; onLink: (a: number, b: number) => void
   onMove: (i: number, x: number, y: number) => void; onMoveStart: () => void; onGuide: () => void
   onStart: (preset: string) => void
-  splits: Record<number, number>; liars: Attacker[]; travel: number; card: ReactNode; overlay: ReactNode; viewAs: number | null; setViewAs: (n: number | null) => void
+  splits: Record<number, number>; deceived: Record<number, number>; liars: Attacker[]; travel: number; card: ReactNode; overlay: ReactNode; viewAs: number | null; setViewAs: (n: number | null) => void
 }
 
 export default function Canvas(p: Props) {
   const [open, setOpen] = useState(false)
+  const [key, setKey] = useState(false)
+  const dense = p.network.nodes.length > 16
+  useEffect(() => {
+    if (!key) return
+    const close = (e: KeyboardEvent) => { if (e.key === 'Escape') setKey(false) }
+    window.addEventListener('keydown', close)
+    return () => window.removeEventListener('keydown', close)
+  }, [key])
   const failed = p.check?.checks.filter((c) => c.passed === false).length ?? 0
   const badge = !p.check ? { text: p.network.nodes.length ? 'Checking…' : 'Nothing to check', cls: 'border-line text-ink-2', Icon: ShieldQuestion }
     : failed ? { text: `${failed} ${failed === 1 ? 'condition fails' : 'conditions fail'}`, cls: 'border-accused/60 text-accused', Icon: ShieldAlert }
@@ -36,12 +47,12 @@ export default function Canvas(p: Props) {
   }[p.tool]
 
   return (
-    <div className="panel relative flex h-full flex-col overflow-hidden">
+    <div className="panel @container relative flex h-full flex-col">
       <div className="relative z-20 flex flex-wrap items-center gap-1 border-b border-line px-1.5 py-1">
         <div role="toolbar" aria-label="Editing tools" className="flex gap-0.5">
           {TOOLS.map(({ tool, label, key, Icon }) => (
-            <button key={tool} aria-pressed={p.tool === tool} title={`${label} (${key})`} onClick={() => p.setTool(tool)}
-              className={p.tool === tool ? 'btn-on !px-2' : 'btn-ghost'}><Icon size={15} aria-hidden="true" /><span className="hidden sm:inline">{label}</span></button>
+            <button key={tool} aria-pressed={p.tool === tool} aria-label={label} title={`${label} (${key})`} onClick={() => p.setTool(tool)}
+              className={p.tool === tool ? 'btn-on !px-2' : 'btn-ghost'}><Icon size={15} aria-hidden="true" /><span className="hidden @[700px]:inline">{label}</span></button>
           ))}
         </div>
         {p.tool === 'link' && <label className="muted flex items-center gap-1.5 px-1"><input type="checkbox" checked={p.twoWay} onChange={(e) => p.setTwoWay(e.target.checked)} />Two-way</label>}
@@ -75,11 +86,16 @@ export default function Canvas(p: Props) {
         </div>
       </div>
       <div className="relative min-h-0 flex-1">
-        <NetworkView key={p.view} network={p.network} attackers={p.attackers} splits={p.splits} liars={p.liars} travel={p.travel} run={p.run} step={p.step}
+        <NetworkView key={p.view} network={p.network} attackers={p.attackers} splits={p.splits} deceived={p.deceived} liars={p.liars} travel={p.travel} run={p.run} step={p.step}
           selected={p.tool === 'link' ? p.from : p.selected} viewAs={p.run ? p.viewAs : null} tool={p.tool} accusations={p.accusations}
           card={p.tool === 'select' ? p.card : null}
           onNode={p.onNode} onPane={p.onPane} onLink={p.onLink} onMove={p.onMove} onMoveStart={p.onMoveStart} />
         {p.overlay}
+        {p.run && p.viewAs === null && dense && (
+          <p className="pointer-events-none absolute bottom-2 left-2 max-w-sm rounded-md border border-line bg-panel/90 px-2.5 py-1.5 text-[13px] text-ink-2">
+            Large network: {p.attackers.length || p.selected !== null ? 'only messages from attackers and the selected node are drawn.' : 'select a node to see its messages and value.'}
+          </p>
+        )}
         {p.run && p.viewAs !== null && (
           <p className="pointer-events-none absolute bottom-2 left-2 max-w-sm rounded-md border border-accent/40 bg-panel/90 px-2.5 py-1.5 text-[13px]">
             Seen by node {p.viewAs + 1}: only the nodes it hears from are bright, and others look normal unless it has detected them.
@@ -99,10 +115,19 @@ export default function Canvas(p: Props) {
           </div>
         )}
       </div>
-      <div className="flex flex-wrap gap-x-3 gap-y-1 border-t border-line px-3 py-1.5 text-xs text-ink-2">
-        {(Object.keys(STATE) as NodeState[]).map((k) => <span key={k} className="flex items-center gap-1.5"><Dot state={k} size={13} />{STATE[k].label}</span>)}
-        <span className="flex items-center gap-1.5"><svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="5.5" fill="none" stroke="#ff6b5e" strokeWidth="2.5" strokeDasharray="12 30" /><circle cx="7" cy="7" r="5.5" fill="none" stroke="#5aa9ff" strokeWidth="2.5" strokeDasharray="20 30" strokeDashoffset="-14" /></svg>Two-faced: red ring part lied to</span>
-        <span className="flex items-center gap-1.5"><span className="w-4 border-t-2 border-dashed border-accused" />Accusation</span>
+      <div className="relative flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line px-3 py-1 text-xs text-ink-2">
+        {(['normal', 'attacker', 'caught', 'accused'] as NodeState[]).map((k) => <span key={k} className="flex items-center gap-1.5"><Dot state={k} size={13} />{SHORT[k]}</span>)}
+        <span className="flex items-center gap-1.5"><Deceived />Hears the lie</span>
+        <button className="link ml-auto !text-xs" aria-expanded={key} onClick={() => setKey(!key)}>Full key</button>
+        {key && (
+          <ul aria-label="Full key" className="panel absolute bottom-full right-1 z-30 mb-1 max-h-64 w-72 space-y-1.5 overflow-y-auto p-3 text-[13px] text-ink shadow-[0_8px_24px_rgb(0_0_0/0.45)]">
+            {(Object.keys(STATE) as NodeState[]).map((k) => <li key={k} className="flex items-center gap-2"><Dot state={k} size={14} />{STATE[k].label}</li>)}
+            <li className="flex items-center gap-2"><svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="5.5" fill="none" stroke="#ff6b5e" strokeWidth="2.5" strokeDasharray="12 30" /><circle cx="7" cy="7" r="5.5" fill="none" stroke="#5aa9ff" strokeWidth="2.5" strokeDasharray="20 30" strokeDashoffset="-14" /></svg>Two-faced attacker</li>
+            <li className="flex items-center gap-2"><Deceived />Hears the lie while others hear the truth</li>
+            <li className="flex items-center gap-2"><span className="h-3.5 w-3.5 rounded-full border-2 border-normal/60" aria-hidden="true" />Ring shade: estimate (same shade, agreeing)</li>
+            <li className="flex items-center gap-2"><span className="w-4 border-t-2 border-dashed border-accused" aria-hidden="true" />Accusation, from accuser to accused</li>
+          </ul>
+        )}
       </div>
     </div>
   )
