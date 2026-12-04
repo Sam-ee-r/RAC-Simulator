@@ -1,4 +1,4 @@
-import { CircleHelp, FilePlus2, FolderOpen, GitCompareArrows, History as HistoryIcon, Maximize2, Minimize2, Play, Redo2, Save, SlidersHorizontal, Undo2 } from 'lucide-react'
+import { CircleHelp, Search, FilePlus2, FolderOpen, GitCompareArrows, History as HistoryIcon, Maximize2, Minimize2, Play, Redo2, Save, SlidersHorizontal, Undo2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getPreset, getPresets, postCheck, postRun, ServerDown } from './api'
 import { addLink, addNode, MAX_NODES, moveNode, removeLink, removeNode, type Draft, type Tool } from './edit'
@@ -6,7 +6,7 @@ import { EMPTY, experimentText, parseExperiment, runKey, type Experiment } from 
 import { conditions } from './conditions'
 import { accusationsCsv, download, estimatesCsv, fileStem, resultJson, svgText } from './export'
 import { change, redo, start, undo, type History } from './history'
-import { arrows, landmarks, verdict } from './insights'
+import { arrows, happenings, landmarks, verdict } from './insights'
 import { findProblem, inputProblem, MAX_STEPS, out, twoFaced } from './model'
 import { loadRuns, saveRuns } from './store'
 import { prefersLessMotion, SPEEDS, TIMING, type Speed } from './motion'
@@ -20,6 +20,9 @@ import LeftPanel, { type Tab } from './ui/LeftPanel'
 import { type Run } from './ui/runs'
 import RunsPanel from './ui/RunsPanel'
 import NodeCard from './ui/NodeCard'
+import CommandBar from './ui/CommandBar'
+import StoryCaption from './ui/StoryCaption'
+import { chapters, type Chapter, type Command } from './story'
 import Timeline from './ui/Timeline'
 
 /** view changes when a different network is loaded, so the drawing refits (also on undo). */
@@ -67,6 +70,9 @@ export default function App() {
     if (prefersLessMotion()) return 'instant'
     try { const s = localStorage.getItem('rac-speed') as Speed | null; return s && SPEEDS.includes(s) ? s : 'normal' } catch { return 'normal' }
   })
+  const [cmdOpen, setCmdOpen] = useState(false)
+  const [story, setStory] = useState<number | null>(null)            // index of the next chapter
+  const [caption, setCaption] = useState<Chapter | 'end' | null>(null)
   const setSpeed = (s: Speed) => { setSpeedState(s); try { localStorage.setItem('rac-speed', s) } catch { /* not kept */ } }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -84,6 +90,27 @@ export default function App() {
   const problem = inputProblem(network, attackers, exp.steps)
   const attackerIds = attackers.map((a) => a.node)
   const canCompare = !problem && attackers.length > 0 && attackers.some((a) => out(network, a.node).length > 1)
+
+  const plot = active && !stale ? chapters(happenings(active.result, active.experiment.attackers, (n) => out(active.experiment.network, n)), active.result.detector === 'oracle') : []
+  const exitStory = () => { setStory(null); setCaption(null); setPlaying(false) }
+  const startStory = () => {
+    if (!active || stale) return
+    if (story !== null) { exitStory(); return }
+    setStep(0); setStory(0); setCaption(plot.length ? null : 'end'); setPlaying(plot.length > 0)
+  }
+  const nextChapter = () => {
+    if (story === null) return
+    const n = story + 1
+    setStory(n)
+    if (n >= plot.length) { setCaption('end'); setPlaying(false) } else { setCaption(null); setPlaying(true) }
+  }
+  useEffect(() => {
+    if (story === null || caption !== null) return
+    const chapter = plot[story]
+    if (chapter && shownStep >= chapter.step) { setPlaying(false); setCaption(chapter) }
+    else if (active && shownStep >= active.result.steps) { setPlaying(false); setCaption('end') }
+  })
+  useEffect(() => { exitStory() }, [activeId, stale])   // a different run ends the story
 
   const report = useCallback((e: unknown) => {
     if (e instanceof ServerDown) setDown(true)
@@ -144,9 +171,12 @@ export default function App() {
   useEffect(() => {
     if (!playing || !active) return
     if (step >= active.result.steps) { setPlaying(false); return }
-    const timer = setTimeout(() => setStep(step + 1), TIMING[speed].step)
+    // in a story, play slowly near key moments and skip quickly through quiet stretches
+    const gap = story !== null && plot[story] ? plot[story].step - step : 0
+    const pace = story === null || prefersLessMotion() ? speed : gap > 3 ? 'instant' : 'slow'
+    const timer = setTimeout(() => setStep(step + 1), TIMING[pace].step)
     return () => clearTimeout(timer)
-  }, [playing, step, active, speed])
+  }, [playing, step, active, speed, story])   // plot follows active
 
   useEffect(() => {
     loadRuns<Run>()
@@ -246,8 +276,13 @@ export default function App() {
 
   const keys = useRef<(e: KeyboardEvent) => void>(() => {})
   keys.current = (e) => {
-    if (guide || comparing) return
     const mod = e.metaKey || e.ctrlKey
+    if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); setCmdOpen(!cmdOpen); return }
+    if (guide || comparing || cmdOpen) return
+    if (story !== null && e.key === 'Escape') { exitStory(); return }
+    if (story !== null && caption !== null && (e.key === ' ' || e.key === 'Enter') && !(e.target instanceof Element && e.target.closest('button, input, select, textarea'))) {
+      e.preventDefault(); if (caption === 'end') exitStory(); else nextChapter(); return
+    }
     if (mod && e.key === 'Enter') { e.preventDefault(); run(); return }
     if (e.key === 'Escape') { setTool('select'); setSelected(null); setViewAs(null); return }
     if (e.target instanceof Element && e.target.closest('input, select, textarea')) return
@@ -287,6 +322,31 @@ export default function App() {
     else download(`${stem}-accusations.csv`, accusationsCsv(active.result), 'text/csv')
   }
 
+  const commands: Command[] = [
+    { id: 'run', label: 'Run', group: 'Run', keys: '⌘↵', run: () => run() },
+    ...(canCompare ? [{ id: 'compare', label: 'Compare: all neighbours vs only one', group: 'Run', run: compareRecipients }] : []),
+    ...(active && !stale ? [
+      { id: 'story', label: story === null ? 'Story mode' : 'Leave story mode', group: 'Timeline', run: startStory },
+      { id: 'play', label: playing ? 'Pause' : 'Play', group: 'Timeline', keys: 'space', run: togglePlay },
+      ...plot.flatMap((c) => c.lines.map((l, i) => ({ id: `event-${c.step}-${i}`, label: `${l.text}, step ${c.step}`, group: 'Event', run: () => step_(c.step) }))),
+    ] : []),
+    ...SPEEDS.map((s) => ({ id: `speed-${s}`, label: `Speed: ${s}`, group: 'Timeline', run: () => setSpeed(s) })),
+    ...presets.map((p) => ({ id: `preset-${p.name}`, label: p.title, group: 'Load', run: () => loadPreset(p.name) })),
+    { id: 'new', label: 'New experiment', group: 'File', run: () => replace({ ...EMPTY, network: { nodes: [], links: [], f: 1 } }) },
+    { id: 'open', label: 'Open experiment file', group: 'File', run: () => filePicker.current?.click() },
+    { id: 'save', label: 'Save experiment file', group: 'File', run: save },
+    ...(active ? (['json', 'values', 'accusations', 'chart'] as const).map((k) => ({ id: `export-${k}`, label: `Export run ${active.id}: ${{ json: 'everything (JSON)', values: 'values (CSV)', accusations: 'accusations (CSV)', chart: 'chart (SVG)' }[k]}`, group: 'File', run: () => exportRun(k) })) : []),
+    { id: 'undo', label: 'Undo', group: 'Edit', keys: '⌘Z', run: goBack },
+    { id: 'redo', label: 'Redo', group: 'Edit', keys: '⇧⌘Z', run: goForward },
+    ...TOOLS.map((t) => ({ id: `tool-${t.tool}`, label: `Tool: ${t.label}`, group: 'Edit', keys: t.key, run: () => setTool(t.tool) })),
+    ...([1, 2, 3] as const).map((a) => ({ id: `alg-${a}`, label: `Algorithm ${a}`, group: 'Settings', run: () => edit({ ...exp, algorithm: a }) })),
+    { id: 'setup', label: 'Show setup', group: 'View', run: () => { setFocus(false); setSide('setup') } },
+    { id: 'runs', label: 'Show runs', group: 'View', run: () => { setFocus(false); setSide('runs') } },
+    { id: 'focus', label: focus ? 'Leave focus mode' : 'Focus mode', group: 'View', run: () => setFocus(!focus) },
+    ...(['Events', 'Values', 'Conditions'] as const).map((t) => ({ id: `data-${t}`, label: `Data: ${t.toLowerCase()}`, group: 'View', run: () => { setDrawerTab(t); setDrawer(true) } })),
+    ...(viewAs !== null ? [{ id: 'view-all', label: 'View as everyone', group: 'View', run: () => setViewAs(null) }] : []),
+    { id: 'guide', label: 'Guide', group: 'Help', run: () => setGuide(true) },
+  ]
   const pair = comparing && comparing.map((id) => runs.find((r) => r.id === id))
   const message = down ? '' : problem ?? error
   const where = findProblem(network, attackers, exp.steps)
@@ -330,6 +390,9 @@ export default function App() {
           </div>
           <input ref={filePicker} type="file" accept=".json,application/json" className="hidden" aria-label="Experiment file"
             onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) open(file) }} />
+          <button className="btn-ghost border-line md:min-w-56 md:!justify-start md:border" title="Command bar (Cmd or Ctrl K)" aria-label="Search or run a command" onClick={() => setCmdOpen(true)}>
+            <Search size={16} aria-hidden="true" /><span className="hidden flex-1 text-left md:inline">Search or run a command</span><kbd className="num hidden text-xs md:inline">⌘K</kbd>
+          </button>
           <span className="min-w-0 flex-1" />
           {message && (where
             ? <button role="alert" className="max-w-sm text-left text-[13px] text-attacker underline underline-offset-2" onClick={() => setTab(where.tab)}>{message}</button>
@@ -374,7 +437,12 @@ export default function App() {
                 tool={tool} twoWay={twoWay} from={from} check={check} accusations={shown ? arrows(shown, shownStep, node, allArrows) : []}
                 setTool={setTool} setTwoWay={setTwoWay} onNode={onNode} onPane={onPane} onGuide={() => setGuide(true)}
                 onStart={loadPreset} viewAs={shown ? viewAs : null} setViewAs={setViewAs}
-                liars={attackers} travel={prefersLessMotion() ? 0 : TIMING[speed].travel}
+                liars={attackers} travel={prefersLessMotion() ? 0 : story !== null ? (plot[story] && plot[story].step - shownStep > 3 ? 0 : TIMING.slow.travel) : TIMING[speed].travel}
+                overlay={story !== null && caption !== null ? (
+                  <StoryCaption chapter={caption === 'end' ? null : caption} part={Math.min(story + 1, plot.length)} parts={plot.length}
+                    ending={caption === 'end' && active ? { title: verdict(active.result).title, detail: verdict(active.result).detail } : null}
+                    onNext={nextChapter} onExit={exitStory} />
+                ) : null}
                 splits={Object.fromEntries(attackers.flatMap((a) => {
                   const two = twoFaced(network, a)
                   return two ? [[a.node, two.lied.length / (two.lied.length + two.told.length)]] : []
@@ -388,7 +456,7 @@ export default function App() {
                 onMove={(i, x, y) => apply({ network: moveNode(network, i, x, y), attackers }, `drag-${drags.current}`)} />
             </div>
             <div className="h-[300px] shrink-0 lg:h-auto lg:min-h-[190px] lg:flex-1 lg:shrink">
-              <Timeline run={active} stale={stale} step={shownStep} playing={playing} selected={node} allArrows={allArrows} speed={speed} onSpeed={setSpeed}
+              <Timeline run={active} stale={stale} step={shownStep} playing={playing} selected={node} allArrows={allArrows} speed={speed} onSpeed={setSpeed} story={story !== null} onStory={startStory}
                 onStep={step_} onAllArrows={setAllArrows} onPlay={togglePlay} />
             </div>
             {!focus && (
@@ -404,6 +472,8 @@ export default function App() {
       </div>
 
       {guide && <Guide onClose={() => setGuide(false)} />}
+      {cmdOpen && <CommandBar commands={commands} maxStep={active && !stale ? active.result.steps : null} nodes={network.nodes.length}
+        onStep={step_} onNode={(i) => { setTool('select'); setSelected(i) }} onClose={() => setCmdOpen(false)} />}
       {pair && pair[0] && pair[1] && <Compare runs={[pair[0], pair[1]]} onClose={() => setComparing(null)} />}
     </div>
   )

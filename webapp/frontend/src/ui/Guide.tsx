@@ -28,7 +28,9 @@ export default function Guide({ onClose }: { onClose: () => void }) {
         {(Object.keys(STATE) as NodeState[]).map((k) => <li key={k} className="flex items-center gap-2"><Dot state={k} />{STATE[k].label}</li>)}
       </ul>
       <H>Keys</H>
-      <p>V select, N add node, L add link, D delete, A make the selected node an attacker or stop it, Esc cancel, left and right arrows to step through a run, Space to play or pause, Cmd or Ctrl with Z to undo (add Shift to redo), Cmd or Ctrl with Enter to run.</p>
+      <p>Cmd or Ctrl with K opens the command bar: type a preset, an action, a step number or "node 3". V select, N add node, L add link, D delete, A make the selected node an attacker or stop it, Esc cancel, left and right arrows to step through a run, Space to play or pause, Cmd or Ctrl with Z to undo (add Shift to redo), Cmd or Ctrl with Enter to run.</p>
+      <H>Story mode</H>
+      <p>After a run, Story (next to Play) replays it slowly and stops at each key moment, such as the lie, the first detection and the first accusation, with a short explanation. Space continues, Esc leaves.</p>
       <H>Repeating results</H>
       <p>Runs are deterministic. Save keeps the network, attack and settings. Export, under a result, saves the settings together with every value. The list of runs is cleared when the page is closed.</p>
     </Modal>

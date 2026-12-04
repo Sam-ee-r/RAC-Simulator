@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Maximize2, Minimize2, Pause, Play } from 'lucide-react'
+import { BookOpen, ChevronLeft, ChevronRight, Maximize2, Minimize2, Pause, Play } from 'lucide-react'
 import { useState } from 'react'
 import { focusEnd } from '../insights'
 import { LINE, STATE, undefinedFrom } from '../model'
@@ -7,10 +7,10 @@ import RunChart from '../RunChart'
 import { type Run } from './runs'
 
 interface Props { run: Run | null; stale: boolean; step: number; playing: boolean; selected: number | null; allArrows: boolean
-  speed: Speed; onSpeed: (s: Speed) => void
+  speed: Speed; onSpeed: (s: Speed) => void; story: boolean; onStory: () => void
   onStep: (s: number) => void; onPlay: () => void; onAllArrows: (v: boolean) => void }
 
-export default function Timeline({ run, stale, step, playing, selected, allArrows, speed, onSpeed, onStep, onPlay, onAllArrows }: Props) {
+export default function Timeline({ run, stale, step, playing, selected, allArrows, speed, onSpeed, story, onStory, onStep, onPlay, onAllArrows }: Props) {
   const [whole, setWhole] = useState(false)
   if (!run) return <div className="panel flex h-full items-center justify-center p-3"><p className="muted">Press Run to see every node's estimate over time.</p></div>
   const { result, experiment } = run
@@ -23,6 +23,9 @@ export default function Timeline({ run, stale, step, playing, selected, allArrow
       <div className="flex items-center gap-1.5">
         <button className="btn-on w-9 !px-0" title="Play or pause (Space)" aria-label={playing ? 'Pause' : 'Play'} onClick={onPlay}>
           {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
+        </button>
+        <button className={story ? 'btn-on !px-2' : 'btn-ghost'} title="Story mode: plays slowly and stops at each key moment" aria-pressed={story} onClick={onStory}>
+          <BookOpen size={15} aria-hidden="true" /><span className="hidden md:inline">Story</span>
         </button>
         <button className="btn-ghost !px-1.5" title="Left arrow" aria-label="Back one step" disabled={step === 0} onClick={() => onStep(step - 1)}><ChevronLeft size={16} aria-hidden="true" /></button>
         <button className="btn-ghost !px-1.5" title="Right arrow" aria-label="Forward one step" disabled={step === result.steps} onClick={() => onStep(step + 1)}><ChevronRight size={16} aria-hidden="true" /></button>

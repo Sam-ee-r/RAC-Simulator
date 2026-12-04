@@ -18,7 +18,7 @@ interface Props {
   onNode: (i: number) => void; onPane: (x: number, y: number) => void; onLink: (a: number, b: number) => void
   onMove: (i: number, x: number, y: number) => void; onMoveStart: () => void; onGuide: () => void
   onStart: (preset: string) => void
-  splits: Record<number, number>; liars: Attacker[]; travel: number; card: ReactNode; viewAs: number | null; setViewAs: (n: number | null) => void
+  splits: Record<number, number>; liars: Attacker[]; travel: number; card: ReactNode; overlay: ReactNode; viewAs: number | null; setViewAs: (n: number | null) => void
 }
 
 export default function Canvas(p: Props) {
@@ -79,6 +79,7 @@ export default function Canvas(p: Props) {
           selected={p.tool === 'link' ? p.from : p.selected} viewAs={p.run ? p.viewAs : null} tool={p.tool} accusations={p.accusations}
           card={p.tool === 'select' ? p.card : null}
           onNode={p.onNode} onPane={p.onPane} onLink={p.onLink} onMove={p.onMove} onMoveStart={p.onMoveStart} />
+        {p.overlay}
         {p.run && p.viewAs !== null && (
           <p className="pointer-events-none absolute bottom-2 left-2 max-w-sm rounded-md border border-accent/40 bg-panel/90 px-2.5 py-1.5 text-[13px]">
             Seen by node {p.viewAs + 1}: only the nodes it hears from are bright, and others look normal unless it has detected them.
