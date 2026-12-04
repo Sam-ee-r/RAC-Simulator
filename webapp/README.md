@@ -27,6 +27,8 @@ While changing the page, keep the server running and use `npm run dev` (http://l
 ## Requests
 
 Node IDs are 0-indexed here and shown 1-indexed on screen. Check texts are already 1-indexed.
+Full examples made by the server are in [examples/](examples/); after changing a request or
+reply, remake them with `python -m webapp.examples.make`.
 
 | Request | Reply |
 |---|---|
@@ -54,13 +56,36 @@ Reply of `/api/run`:
 
 | Field | Meaning |
 |---|---|
-| `estimates[step][node]` | the node's estimate; `null` when undefined |
-| `detected[step][node]` | IDs that node has flagged so far |
-| `log` | `[{step, by, whom, reason}]`; empty for Algorithm 1 |
+| `estimates[step][node]` | the node's estimate; `null` when undefined. `steps + 1` rows; row 0 is the start |
+| `detected[step][node]` | IDs that node has flagged so far (same rows) |
+| `log` | `[{step, by, whom, reason}]`; see the notes below |
 | `target` | average of the normal nodes' starting values |
 | `normal`, `attackers` | node IDs |
 | `summary` | `honest_accused`, `attackers_flagged`, `final_error` (`null` if undefined) |
 | `detector` | `oracle` (Algorithm 1, perfect detection), `alg2` or `alg3` |
 | `verdict` (check) | `guaranteed`, `outside` or `unverified` |
 
-Bad input gets status 422 with the reason in `detail`.
+Notes on `log`:
+
+- `by` can be an attacker (in Algorithm 3 attackers run the detector too). Check it against `normal`.
+- A node in `detected` may have no log entry: always in Algorithm 1, and in Algorithm 2 when the
+  detection was shared by another node.
+
+An attacker's `lie` cannot be 0, and in `/api/run` its start step `at` must be below `steps`.
+
+Bad input gets status 422; `detail` is a list of `{loc, msg}`. An unknown preset gets 404 and
+`detail` is text. `/api/check` rejects a `steps` field.
+
+## Heaviest requests
+
+`python -m webapp.tests.measure --full`, on an Apple M4 (4 December 2026):
+
+| Request | Time | Reply size |
+|---|---|---|
+| run, 30 nodes all linked, 1000 steps, Algorithm 3 | about 25 s | under 1 MB |
+| run, same, Algorithm 2 | about 20 s | under 1 MB |
+| run, paper Fig. 11 (30 nodes), 1000 steps, Algorithm 3 | about 2 s | under 1 MB |
+| check, 30 nodes all linked, Algorithm 2, `f = 5` | about 4.4 s | small |
+| check, 20 nodes, Algorithm 3, `f = 5` | under 1 s | small |
+
+A reply cannot be much more than 3 MB (every node flagging every other from the first step).

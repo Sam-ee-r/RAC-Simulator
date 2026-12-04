@@ -15,10 +15,13 @@ from .models import CheckRequest, RunRequest
 DIST = os.path.join(os.path.dirname(__file__), "..", "frontend", "dist")
 
 
-def create_app(static_dir: str = DIST) -> FastAPI:
+LOCAL_HOSTS = ("127.0.0.1", "localhost", "testserver")
+
+
+def create_app(static_dir: str = DIST, allowed_hosts=LOCAL_HOSTS) -> FastAPI:
     app = FastAPI(title="RAC network builder")
-    # local use only: refuse requests addressed to any other host name
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
+    # on a laptop: refuse requests addressed to any other host name
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(allowed_hosts))
 
     @app.exception_handler(RequestValidationError)
     def bad_input(request, exc):
