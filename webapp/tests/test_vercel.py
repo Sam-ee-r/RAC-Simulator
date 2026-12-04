@@ -32,7 +32,9 @@ def test_hosted_app_answers_on_a_vercel_address():
 
 
 def test_settings_files_are_consistent():
-    assert "app.py" in json.loads(read("vercel.json"))["functions"]
+    settings = json.loads(read("vercel.json"))
+    # without "framework" the build rejects the app.py entry in "functions"
+    assert settings["framework"] == "fastapi" and "app.py" in settings["functions"]
     packages = {line.split("==")[0] for line in read("requirements.txt").splitlines()
                 if line and not line.startswith("#")}
     assert packages == {"numpy", "fastapi", "pydantic"}
