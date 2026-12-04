@@ -6,10 +6,10 @@ export const MAX_STEPS = 1000
 export type NodeState = 'normal' | 'attacker' | 'caught' | 'accused'
 
 export const STATE: Record<NodeState, { label: string; colour: string; mark: string }> = {
-  normal: { label: 'Normal', colour: '#2a78d6', mark: '' },
-  attacker: { label: 'Attacker', colour: '#b8232f', mark: 'A' },
-  caught: { label: 'Attacker detected', colour: '#b8232f', mark: '✕' },
-  accused: { label: 'Honest node accused', colour: '#eda100', mark: '⚠' },
+  normal: { label: 'Normal', colour: '#5aa9ff', mark: '' },
+  attacker: { label: 'Attacker', colour: '#ff6b5e', mark: 'A' },
+  caught: { label: 'Attacker detected', colour: '#ff6b5e', mark: '✕' },
+  accused: { label: 'Honest node accused', colour: '#ffbf47', mark: '!' },
 }
 
 /** Line style in the chart, so states differ by more than colour. */

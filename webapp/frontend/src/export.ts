@@ -34,6 +34,14 @@ export function download(name: string, text: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 0)
 }
 
+/** Screen colours (dark theme) and their print versions (light background). */
+export const PRINT: Record<string, string> = {
+  '#5aa9ff': '#1f5fbf', '#ff6b5e': '#b8232f', '#ffbf47': '#8a5a00', '#8b93a0': '#6b7280',
+  '#e6e8eb': '#1c1c1a', '#9aa1ab': '#55555a', '#2b2f37': '#e3e3e3', '#2dd4bf': '#0f766e',
+}
+export const forPrint = (svg: string) =>
+  svg.replace(/#[0-9a-f]{6}\b/gi, (c) => PRINT[c.toLowerCase()] ?? c)
+
 /** The chart on screen as a standalone SVG picture. */
 export function svgText(svg: SVGSVGElement): string {
   const copy = svg.cloneNode(true) as SVGSVGElement
@@ -42,5 +50,5 @@ export function svgText(svg: SVGSVGElement): string {
   const back = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
   back.setAttribute('width', '100%'); back.setAttribute('height', '100%'); back.setAttribute('fill', '#ffffff')
   copy.insertBefore(back, copy.firstChild)
-  return new XMLSerializer().serializeToString(copy)
+  return forPrint(new XMLSerializer().serializeToString(copy))
 }

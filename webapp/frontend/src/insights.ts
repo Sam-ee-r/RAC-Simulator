@@ -1,6 +1,6 @@
 // Turning a run into plain statements.
 import { fmt, undefinedFrom } from './model'
-import type { LogEntry, RunReply } from './types'
+import type { Attacker, LogEntry, RunReply } from './types'
 
 export const CLOSE = 1e-6            // same threshold as the experiment harness
 
@@ -124,4 +124,40 @@ export function nodeStory(run: RunReply, node: number, step: number) {
   const unexplained = run.normal.filter((i) =>
     i !== node && run.detected[step][i].includes(node) && !entries.some((e) => e.by === i && e.whom === node))
   return { against: entries.filter((e) => e.whom === node), by: entries.filter((e) => e.by === node), unexplained }
+}
+
+export type HappeningKind = 'lie' | 'detect' | 'accuse' | 'undefined' | 'agree'
+export interface Happening { step: number; kind: HappeningKind; text: string; nodes: number[] }
+const ORDER: HappeningKind[] = ['lie', 'detect', 'accuse', 'undefined', 'agree']
+
+/** What happened in a run, in order: lies, detections, accusations, undefined estimates, agreement. */
+export function happenings(run: RunReply, attackers: Attacker[], outOf: (node: number) => number[]): Happening[] {
+  const found: Happening[] = []
+  const normal = run.normal
+  for (const a of attackers) {
+    if (a.at > run.steps) continue
+    const all = outOf(a.node).every((r) => a.recipients.includes(r))
+    const to = all ? 'all its neighbours' : `${a.recipients.length === 1 ? 'node' : 'nodes'} ${list(a.recipients)}`
+    found.push({ step: a.at, kind: 'lie', text: `Node ${a.node + 1} lies to ${to}`, nodes: [a.node, ...a.recipients] })
+  }
+  for (let k = 1; k < run.detected.length; k++) {
+    const fresh = (target: number) => normal.filter((j) => j !== target && run.detected[k][j].includes(target) && !run.detected[k - 1][j].includes(target))
+    for (const a of run.attackers) {
+      const by = fresh(a)
+      if (by.length) found.push({ step: k, kind: 'detect', text: `${nodes(by)} ${by.length === 1 ? 'detects' : 'detect'} attacker ${a + 1}`, nodes: [...by, a] })
+    }
+    for (const t of normal) {
+      const by = fresh(t)
+      if (by.length) found.push({ step: k, kind: 'accuse', text: `${nodes(by)} ${by.length === 1 ? 'accuses' : 'accuse'} honest node ${t + 1}`, nodes: [...by, t] })
+    }
+  }
+  for (const u of undefinedFrom(run).filter((x) => normal.includes(x.node))) {
+    found.push({ step: u.step, kind: 'undefined', text: `Node ${u.node + 1}'s estimate becomes undefined`, nodes: [u.node] })
+  }
+  if (gapAt(run, run.steps) !== null && gapAt(run, run.steps)! < CLOSE) {
+    let k = run.steps
+    while (k > 0 && (gapAt(run, k - 1) ?? Infinity) < CLOSE) k--
+    found.push({ step: k, kind: 'agree', text: 'Normal nodes reach the correct average', nodes: normal })
+  }
+  return found.sort((x, y) => x.step - y.step || ORDER.indexOf(x.kind) - ORDER.indexOf(y.kind))
 }

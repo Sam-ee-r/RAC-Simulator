@@ -27,24 +27,24 @@ export default function Compare({ runs, onClose }: { runs: [Run, Run]; onClose: 
         {runs.map((r) => {
           const v = verdict(r.result)
           return (
-            <div key={r.id} className="rounded-lg border border-neutral-200 p-3">
+            <div key={r.id} className="rounded-lg border border-line p-3">
               <div className="muted">Run {r.id}: {runLabel(r.experiment)}</div>
-              <div className="font-semibold">{v.tone === 'bad' ? '⚠ ' : v.tone === 'good' ? '✓ ' : ''}{v.title}</div>
+              <div className="font-medium">{v.tone === 'bad' ? '⚠ ' : v.tone === 'good' ? '✓ ' : ''}{v.title}</div>
               <div className="h-56"><RunChart network={r.experiment.network} run={r.result} step={end} end={Math.min(end, r.result.steps)} selected={null} onStep={() => {}} /></div>
             </div>
           )
         })}
       </div>
       <table className="mt-3 w-full table-fixed text-sm">
-        <thead><tr className="text-left text-neutral-500"><th className="w-1/4 py-1 font-normal" /><th className="font-normal">Run {runs[0].id}</th><th className="font-normal">Run {runs[1].id}</th></tr></thead>
+        <thead><tr className="text-left text-ink-2"><th className="w-1/4 py-1 font-normal" /><th className="font-normal">Run {runs[0].id}</th><th className="font-normal">Run {runs[1].id}</th></tr></thead>
         <tbody>
           {rows.map(([label, value]) => {
             const [a, b] = runs.map(value)
             return (
-              <tr key={label} className="border-t border-neutral-200 align-top">
-                <th className="py-1 pr-2 text-left font-normal text-neutral-500">{label}</th>
-                <td className={`break-words pr-2 ${a !== b ? 'font-semibold' : ''}`}>{a}</td>
-                <td className={`break-words ${a !== b ? 'font-semibold' : ''}`}>{b}</td>
+              <tr key={label} className="border-t border-line align-top">
+                <th className="py-1 pr-2 text-left font-normal text-ink-2">{label}</th>
+                <td className={`break-words pr-2 ${a !== b ? 'font-medium' : ''}`}>{a}</td>
+                <td className={`break-words ${a !== b ? 'font-medium' : ''}`}>{b}</td>
               </tr>
             )
           })}

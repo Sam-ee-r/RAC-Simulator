@@ -1,9 +1,10 @@
+import { CircleHelp, FilePlus2, FolderOpen, GitCompareArrows, History as HistoryIcon, Maximize2, Minimize2, Play, Redo2, Save, SlidersHorizontal, Undo2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getPreset, getPresets, postCheck, postRun, ServerDown } from './api'
 import { addLink, addNode, MAX_NODES, moveNode, removeLink, removeNode, type Draft, type Tool } from './edit'
 import { EMPTY, experimentText, parseExperiment, runKey, type Experiment } from './experiment'
 import { conditions } from './conditions'
-import { accusationsCsv, download, estimatesCsv, fileStem, resultJson } from './export'
+import { accusationsCsv, download, estimatesCsv, fileStem, resultJson, svgText } from './export'
 import { change, redo, start, undo, type History } from './history'
 import { arrows, landmarks, verdict } from './insights'
 import { findProblem, inputProblem, MAX_STEPS, out } from './model'
@@ -11,10 +12,12 @@ import { loadRuns, saveRuns } from './store'
 import type { CheckReply, PresetName, RunReply } from './types'
 import Canvas, { TOOLS } from './ui/Canvas'
 import Compare from './ui/Compare'
+import Drawer, { type DrawerTab } from './ui/Drawer'
 import Guide from './ui/Guide'
 import Inspector from './ui/Inspector'
 import LeftPanel, { type Tab } from './ui/LeftPanel'
 import { type Run } from './ui/runs'
+import RunsPanel from './ui/RunsPanel'
 import Timeline from './ui/Timeline'
 
 /** view changes when a different network is loaded, so the drawing refits (also on undo). */
@@ -36,7 +39,11 @@ export default function App() {
   const { exp, view } = history.present
   const { network, attackers } = exp
   const [presets, setPresets] = useState<PresetName[]>([])
-  const [tab, setTab] = useState<Tab>('Network')
+  const [sections, setSections] = useState<Record<Tab, boolean>>({ Network: true, Attack: true, Settings: false })
+  const [side, setSide] = useState<'setup' | 'runs' | null>(() => (window.innerWidth >= 1100 ? 'setup' : null))
+  const [focus, setFocus] = useState(false)
+  const [drawer, setDrawer] = useState(false)
+  const [drawerTab, setDrawerTab] = useState<DrawerTab>('Events')
   const [tool, setToolState] = useState<Tool>('select')
   const [twoWay, setTwoWay] = useState(true)
   const [from, setFrom] = useState<number | null>(null)
@@ -203,9 +210,11 @@ export default function App() {
   const apply = (d: Draft, tag?: string) => { if (d !== draft) edit({ ...exp, network: d.network, attackers: d.attackers }, tag) }
   const setTool = (t: Tool) => { setToolState(t); setFrom(null) }
   const deleteNode = (i: number) => { apply(removeNode(draft, i)); setSelected(null); setFrom(null) }
+  /** Show a setup section, opening the panel if needed. */
+  const setTab = (t: Tab) => { setSide('setup'); setFocus(false); setSections((s) => ({ ...s, [t]: true })) }
   const addAttacker = (i: number) => {
     edit({ ...exp, attackers: [...attackers, { node: i, at: 3, lie: 4, recipients: out(network, i) }] })
-    setSelected(i); setTab('Attack')
+    setSelected(i); setSections((s) => ({ ...s, Attack: true }))
   }
   const toggleAttacker = (i: number) => {
     if (attackerIds.includes(i)) edit({ ...exp, attackers: attackers.filter((a) => a.node !== i) })
@@ -257,8 +266,13 @@ export default function App() {
   async function open(file: File) {
     try { replace(parseExperiment(await file.text(), file.name)) } catch (e) { report(e) }
   }
-  function exportRun(kind: 'json' | 'values' | 'accusations') {
+  function exportRun(kind: 'json' | 'values' | 'accusations' | 'chart') {
     if (!active) return
+    if (kind === 'chart') {
+      const svg = document.querySelector<SVGSVGElement>('#run-chart svg.recharts-surface')
+      if (svg) download(`${fileStem(active.experiment.name)}-run${active.id}-chart.svg`, svgText(svg), 'image/svg+xml')
+      return
+    }
     const stem = `${fileStem(active.experiment.name)}-run${active.id}`
     if (kind === 'json') download(`${stem}.json`, resultJson(active.experiment, active.result, active.ranAt, active.check), 'application/json')
     else if (kind === 'values') download(`${stem}-values.csv`, estimatesCsv(active.result), 'text/csv')
@@ -269,72 +283,109 @@ export default function App() {
   const message = down ? '' : problem ?? error
   const where = findProblem(network, attackers, exp.steps)
 
+  const railItem = (label: string, Icon: typeof Play, on: boolean, click: () => void, key?: string) => (
+    <button key={label} title={label} aria-label={label} aria-pressed={on} onClick={click}
+      className={`flex h-10 w-10 items-center justify-center rounded-md ${on ? 'bg-accent/10 text-accent' : 'text-ink-2 hover:bg-raised hover:text-ink'}`}>
+      <Icon size={19} aria-hidden="true" />{key && <span className="sr-only">{key}</span>}
+    </button>
+  )
+  const left = focus ? null : side
+  const cols = left ? 'lg:grid-cols-[272px_minmax(0,1fr)_312px]' : 'lg:grid-cols-[minmax(0,1fr)_312px]'
+
   return (
-    <div className="flex h-full flex-col gap-2 p-2">
-      <header className="panel flex flex-wrap items-center gap-2 px-3 py-2">
-        <h1 className="mr-1 text-xl font-bold">RAC workbench</h1>
-        <input aria-label="Experiment name" className="field !w-64" value={exp.name} maxLength={80} onChange={(e) => edit({ ...exp, name: e.target.value }, 'name')} />
-        <button className="btn" title="Undo (Cmd or Ctrl Z)" disabled={history.past.length === 0} onClick={goBack}>Undo</button>
-        <button className="btn" title="Redo (Shift Cmd or Ctrl Z)" disabled={history.future.length === 0} onClick={goForward}>Redo</button>
-        <span className="mx-1 h-5 border-l border-neutral-200" />
-        <button className="btn" onClick={() => replace({ ...EMPTY, network: { nodes: [], links: [], f: 1 } })}>New</button>
-        <button className="btn" onClick={() => filePicker.current?.click()}>Open</button>
-        <button className="btn" onClick={save}>Save</button>
-        <input ref={filePicker} type="file" accept=".json,application/json" className="hidden" aria-label="Experiment file"
-          onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) open(file) }} />
-        <button className="btn" onClick={() => setGuide(true)}>Guide</button>
-        <span className="min-w-0 flex-1" />
-        {message && (where
-          ? <button role="alert" className="max-w-md text-left text-[13px] text-red-800 underline underline-offset-2" onClick={() => setTab(where.tab)}>{message}</button>
-          : <span role="alert" className="max-w-md text-[13px] text-red-800">{message}</span>)}
-        <button className="btn tabular-nums" title="Open Settings" onClick={() => setTab('Settings')}>
-          Alg {exp.algorithm} · f = {network.f} · {Number.isNaN(exp.steps) ? '?' : exp.steps} steps · {attackers.length} {attackers.length === 1 ? 'attacker' : 'attackers'}
-        </button>
-        <button className="btn-dark !px-6 !py-2" title="Run (Cmd or Ctrl Enter)" disabled={busy || problem !== null} onClick={() => run()}>{busy ? 'Running…' : '▶ Run'}</button>
-      </header>
-      {down && (
-        <div role="alert" className="rounded-md border border-red-300 bg-red-50 px-3 py-2">
-          The server is not reachable. Start it with <code>python webapp/run.py</code>, then <button className="underline" onClick={() => { connect(); if (exp === EMPTY) loadPreset('paper-fig5b') }}>try again</button>.
+    <div className="flex h-full">
+      <nav aria-label="Panels" className="flex w-12 shrink-0 flex-col items-center gap-1 border-r border-line bg-base py-2">
+        <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-md border border-accent/50 font-mono text-xs font-medium text-accent" aria-hidden="true">RAC</div>
+        {railItem('Setup', SlidersHorizontal, left === 'setup', () => { setFocus(false); setSide(side === 'setup' ? null : 'setup') })}
+        {railItem('Runs', HistoryIcon, left === 'runs', () => { setFocus(false); setSide(side === 'runs' ? null : 'runs') })}
+        {railItem('Compare two runs', GitCompareArrows, comparing !== null, () => {
+          if (picked.length === 2) setComparing([Math.min(...picked), Math.max(...picked)]); else { setFocus(false); setSide('runs') }
+        })}
+        {railItem(focus ? 'Leave focus mode' : 'Focus mode', focus ? Minimize2 : Maximize2, focus, () => setFocus(!focus))}
+        <span className="flex-1" />
+        {railItem('Guide', CircleHelp, guide, () => setGuide(true))}
+      </nav>
+
+      <div className="flex min-w-0 flex-1 flex-col gap-2 p-2">
+        <header className="flex flex-wrap items-center gap-1.5">
+          <h1 className="sr-only">RAC workbench</h1>
+          <span className="hidden text-sm text-ink-2 md:inline">RAC workbench /</span>
+          <input aria-label="Experiment name" className="field !w-56 !border-transparent !bg-transparent font-medium hover:!border-line focus:!border-line" value={exp.name} maxLength={80}
+            onChange={(e) => edit({ ...exp, name: e.target.value }, 'name')} />
+          <div className="flex gap-0.5">
+            <button className="btn-ghost" title="Undo (Cmd or Ctrl Z)" aria-label="Undo" disabled={history.past.length === 0} onClick={goBack}><Undo2 size={16} aria-hidden="true" /></button>
+            <button className="btn-ghost" title="Redo (Shift Cmd or Ctrl Z)" aria-label="Redo" disabled={history.future.length === 0} onClick={goForward}><Redo2 size={16} aria-hidden="true" /></button>
+            <span className="mx-1 w-px self-stretch bg-line" />
+            <button className="btn-ghost" title="New experiment" onClick={() => replace({ ...EMPTY, network: { nodes: [], links: [], f: 1 } })}><FilePlus2 size={16} aria-hidden="true" /><span className="hidden xl:inline">New</span></button>
+            <button className="btn-ghost" title="Open an experiment file" onClick={() => filePicker.current?.click()}><FolderOpen size={16} aria-hidden="true" /><span className="hidden xl:inline">Open</span></button>
+            <button className="btn-ghost" title="Save this experiment as a file" onClick={save}><Save size={16} aria-hidden="true" /><span className="hidden xl:inline">Save</span></button>
+          </div>
+          <input ref={filePicker} type="file" accept=".json,application/json" className="hidden" aria-label="Experiment file"
+            onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) open(file) }} />
+          <span className="min-w-0 flex-1" />
+          {message && (where
+            ? <button role="alert" className="max-w-sm text-left text-[13px] text-attacker underline underline-offset-2" onClick={() => setTab(where.tab)}>{message}</button>
+            : <span role="alert" className="max-w-sm text-[13px] text-attacker">{message}</span>)}
+          <button className="btn num !text-[13px]" title="Open settings" onClick={() => setTab('Settings')}>
+            Alg {exp.algorithm} · f {network.f} · {Number.isNaN(exp.steps) ? '?' : exp.steps} steps · {attackers.length} {attackers.length === 1 ? 'attacker' : 'attackers'}
+          </button>
+          <button className="btn-primary" title="Run (Cmd or Ctrl Enter)" disabled={busy || problem !== null} onClick={() => run()}>
+            <Play size={15} aria-hidden="true" />{busy ? 'Running…' : 'Run'}
+          </button>
+        </header>
+        {down && (
+          <div role="alert" className="rounded-md border border-attacker/50 bg-attacker/10 px-3 py-2 text-sm">
+            The server is not reachable. Start it with <code className="num">python webapp/run.py</code>, then <button className="link" onClick={() => { connect(); if (exp === EMPTY) loadPreset('paper-fig5b') }}>try again</button>.
+          </div>
+        )}
+
+        {active && (
+          <button className="panel px-3 py-2 text-left lg:hidden" onClick={() => document.getElementById('result')?.scrollIntoView({ block: 'start' })}>
+            <span className="block font-medium">{verdict(active.result).title}</span>
+            <span className="muted block">Run {active.id}{stale ? ', different setup' : ''}. {conditions(active.check).title}. Show details</span>
+          </button>
+        )}
+
+        {/* wide: panels beside the network; narrow: the network first, panels under it */}
+        <div className={`grid min-h-0 flex-1 auto-rows-max grid-cols-1 content-start gap-2 overflow-y-auto lg:auto-rows-auto lg:content-stretch lg:overflow-hidden ${focus ? 'lg:grid-cols-1' : cols}`}>
+          {left === 'setup' && (
+            <LeftPanel open={sections} onToggle={(t) => setSections((s) => ({ ...s, [t]: !s[t] }))} exp={exp} presets={presets} busy={busy} canCompare={canCompare}
+              onPreset={loadPreset} onChange={edit} onSelect={(i) => { setTool('select'); setSelected(i) }} onCompare={compareRecipients}
+              problem={where} onAddNode={addNodeByButton} onAddLink={(a, b, both) => apply(addLink(draft, a, b, both))} />
+          )}
+          {left === 'runs' && (
+            <RunsPanel exp={exp} runs={runs} activeId={activeId} picked={picked} removed={removed} saveFailed={saveFailed}
+              onOpen={(id) => { const r = runs.find((x) => x.id === id); if (r) show(r) }}
+              onPick={(id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id].slice(-2)))}
+              onCompare={() => picked.length === 2 && setComparing([Math.min(...picked), Math.max(...picked)])}
+              onRemove={removeRun} onUndoRemove={undoRemove} />
+          )}
+          <main className="order-first flex flex-col gap-2 lg:order-none lg:min-h-0">
+            <div className="h-[460px] shrink-0 lg:h-auto lg:min-h-[300px] lg:flex-[1.6] lg:shrink">
+              <Canvas view={view} network={network} attackers={attackerIds} run={shown} step={shownStep} selected={node}
+                tool={tool} twoWay={twoWay} from={from} check={check} accusations={shown ? arrows(shown, shownStep, node, allArrows) : []}
+                setTool={setTool} setTwoWay={setTwoWay} onNode={onNode} onPane={onPane} onGuide={() => setGuide(true)} onToggleAttacker={toggleAttacker}
+                onStart={loadPreset}
+                onLink={(a, b) => { if (tool === 'delete') apply(removeLink(draft, a, b)) }}
+                onMoveStart={() => { drags.current++ }}
+                onMove={(i, x, y) => apply({ network: moveNode(network, i, x, y), attackers }, `drag-${drags.current}`)} />
+            </div>
+            <div className="h-[300px] shrink-0 lg:h-auto lg:min-h-[190px] lg:flex-1 lg:shrink">
+              <Timeline run={active} stale={stale} step={shownStep} playing={playing} selected={node} allArrows={allArrows}
+                onStep={step_} onAllArrows={setAllArrows} onPlay={togglePlay} />
+            </div>
+            {!focus && (
+              <Drawer open={drawer} tab={drawerTab} run={active} step={shownStep} selected={node} check={check}
+                onTab={setDrawerTab} onToggle={() => setDrawer(!drawer)} onSelect={(i) => { setTool('select'); setSelected(i) }} onStep={step_} />
+            )}
+          </main>
+          {!focus && (
+            <Inspector exp={exp} active={active} stale={stale} step={shownStep} selected={node} onStep={step_}
+              onChange={edit} onToggleAttacker={toggleAttacker} onDelete={deleteNode}
+              onRestore={() => active && replace(active.experiment, true)} onMoreSteps={moreSteps}
+              onRemoveLink={(a, b) => apply(removeLink(draft, a, b))} onExport={exportRun} />
+          )}
         </div>
-      )}
-
-      {active && (
-        <button className="panel px-3 py-2 text-left lg:hidden" onClick={() => document.getElementById('result')?.scrollIntoView({ block: 'start' })}>
-          <span className="block font-semibold">{verdict(active.result).title}</span>
-          <span className="block text-[13px] text-neutral-700">Run {active.id}{stale ? ', different setup' : ''}. {conditions(active.check).title}. Show details</span>
-        </button>
-      )}
-
-      {/* wide: three columns; narrow: drawing and chart first, panels under them */}
-      <div className="grid min-h-0 flex-1 auto-rows-max grid-cols-1 content-start gap-2 overflow-y-auto md:grid-cols-2 lg:auto-rows-auto lg:grid-cols-[290px_minmax(0,1fr)_320px] lg:content-stretch lg:overflow-hidden">
-        <LeftPanel tab={tab} setTab={setTab} exp={exp} presets={presets} busy={busy} canCompare={canCompare}
-          onPreset={loadPreset} onChange={edit} onSelect={(i) => { setTool('select'); setSelected(i) }} onCompare={compareRecipients}
-          problem={where} onAddNode={addNodeByButton} onAddLink={(a, b, both) => apply(addLink(draft, a, b, both))} />
-        <main className="order-first flex flex-col gap-2 md:col-span-2 lg:order-none lg:col-span-1 lg:min-h-0">
-          <div className="h-[440px] shrink-0 lg:h-auto lg:min-h-0 lg:flex-[1.35] lg:shrink">
-            <Canvas view={view} network={network} attackers={attackerIds} run={shown} step={shownStep} selected={node}
-              tool={tool} twoWay={twoWay} from={from} check={check} accusations={shown ? arrows(shown, shownStep, node, allArrows) : []}
-              setTool={setTool} setTwoWay={setTwoWay} onNode={onNode} onPane={onPane} onGuide={() => setGuide(true)} onToggleAttacker={toggleAttacker}
-              onLink={(a, b) => { if (tool === 'delete') apply(removeLink(draft, a, b)) }}
-              onMoveStart={() => { drags.current++ }}
-              onMove={(i, x, y) => apply({ network: moveNode(network, i, x, y), attackers }, `drag-${drags.current}`)} />
-          </div>
-          <div className="h-[480px] shrink-0 md:h-[420px] lg:h-auto lg:min-h-[300px] lg:flex-1 lg:shrink">
-            <Timeline run={active} stale={stale} step={shownStep} playing={playing} selected={node} allArrows={allArrows}
-              onStep={step_} onAllArrows={setAllArrows}
-              onPlay={togglePlay} />
-          </div>
-        </main>
-        <Inspector exp={exp} runs={runs} active={active} stale={stale} step={shownStep} selected={node} picked={picked}
-          onChange={edit} onAddAttacker={addAttacker} onDelete={deleteNode}
-          onOpenRun={(id) => { const r = runs.find((x) => x.id === id); if (r) show(r) }}
-          onRestore={() => active && replace(active.experiment, true)}
-          removed={removed} onUndoRemove={undoRemove} saveFailed={saveFailed} onMoreSteps={moreSteps}
-          onRemoveLink={(a, b) => apply(removeLink(draft, a, b))}
-          onPick={(id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id].slice(-2)))}
-          onCompare={() => picked.length === 2 && setComparing([Math.min(...picked), Math.max(...picked)])}
-          onRemoveRun={removeRun}
-          onExport={exportRun} />
       </div>
 
       {guide && <Guide onClose={() => setGuide(false)} />}

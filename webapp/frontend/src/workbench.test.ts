@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { EMPTY, experimentText, parseExperiment, runKey, type Experiment } from './experiment'
-import { accusationsCsv, estimatesCsv, fileStem } from './export'
+import { accusationsCsv, estimatesCsv, fileStem, forPrint } from './export'
 import { change, redo, start, undo } from './history'
 import { conditions } from './conditions'
 import { findProblem } from './model'
-import { arrows, focusEnd, grouped, landmarks, nodeStory, verdict } from './insights'
+import { arrows, focusEnd, grouped, happenings, landmarks, nodeStory, verdict } from './insights'
 import { inputProblem } from './model'
 import type { RunReply } from './types'
 
@@ -115,7 +115,27 @@ describe('experiment files', () => {
   })
 })
 
+describe('what happened', () => {
+  it('lists lies, detections, accusations and undefined estimates in order', () => {
+    const outs = (n: number) => (n === 2 ? [0] : [])
+    expect(happenings(run, experiment.attackers, outs).map((h) => [h.step, h.kind, h.text])).toEqual([
+      [1, 'lie', 'Node 3 lies to all its neighbours'],
+      [2, 'detect', 'Node 1 detects attacker 3'],
+      [2, 'undefined', "Node 2's estimate becomes undefined"],
+      [3, 'accuse', 'Node 1 accuses honest node 2'],
+    ])
+  })
+  it('names who heard a partial lie', () => {
+    const outs = () => [0, 1]
+    expect(happenings(run, experiment.attackers, outs)[0].text).toBe('Node 3 lies to node 1')
+  })
+})
+
 describe('undo and export', () => {
+  it('turns screen colours into print colours', () => {
+    expect(forPrint('<line stroke="#5AA9FF"/><text fill="#e6e8eb"/><rect fill="#123456"/>'))
+      .toBe('<line stroke="#1f5fbf"/><text fill="#1c1c1a"/><rect fill="#123456"/>')
+  })
   it('undoes and redoes, joining changes with the same tag', () => {
     let h = start(1)
     h = change(h, 2); h = change(h, 3, 'typing'); h = change(h, 4, 'typing')

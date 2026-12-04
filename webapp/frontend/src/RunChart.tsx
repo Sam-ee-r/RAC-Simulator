@@ -15,17 +15,17 @@ export default function RunChart({ network, run, step, selected, onStep, end = r
     <ResponsiveContainer width="100%" height="100%">
       <LineChart data={rows} margin={{ top: 8, right: 16, bottom: 14, left: 4 }}
         onClick={(e) => { if (e?.activeLabel !== undefined) onStep(Number(e.activeLabel)) }}>
-        <CartesianGrid stroke="#e6e6e6" vertical={false} />
-        <XAxis dataKey="step" type="number" domain={[0, end]} allowDataOverflow tick={{ fill: '#555', fontSize: 11 }}
-          label={{ value: 'step', position: 'insideBottom', offset: -10, fill: '#555', fontSize: 11 }} />
-        <YAxis domain={range} allowDataOverflow tick={{ fill: '#555', fontSize: 11 }} width={52}
-          label={{ value: 'estimate', angle: -90, position: 'insideLeft', fill: '#555', fontSize: 11 }} />
+        <CartesianGrid stroke="#2b2f37" vertical={false} />
+        <XAxis dataKey="step" type="number" domain={[0, end]} allowDataOverflow tick={{ fill: '#9aa1ab', fontSize: 11, fontFamily: 'IBM Plex Mono, monospace' }}
+          label={{ value: 'step', position: 'insideBottom', offset: -10, fill: '#9aa1ab', fontSize: 11, fontFamily: 'IBM Plex Mono, monospace' }} />
+        <YAxis domain={range} allowDataOverflow tick={{ fill: '#9aa1ab', fontSize: 11, fontFamily: 'IBM Plex Mono, monospace' }} width={52}
+          label={{ value: 'estimate', angle: -90, position: 'insideLeft', fill: '#9aa1ab', fontSize: 11, fontFamily: 'IBM Plex Mono, monospace' }} />
         <Tooltip isAnimationActive={false} content={({ active, label }) => {
           if (!active || label === undefined) return null
           const s = Number(label)
           return (
-            <div className="rounded-md border border-neutral-300 bg-white p-2 text-xs shadow">
-              <div className="font-semibold">Step {s}</div>
+            <div className="rounded-md border border-line bg-raised p-2 font-mono text-xs text-ink shadow-[0_8px_24px_rgb(0_0_0/0.45)]">
+              <div className="font-medium">Step {s}</div>
               <div>Correct average: {fmt(run.target)}</div>
               <div className="grid grid-cols-3 gap-x-3">
                 {run.estimates[s].map((v, i) => <span key={i}>{i + 1}: {fmt(v)} {STATE[states[i]].mark}</span>)}
@@ -41,11 +41,11 @@ export default function RunChart({ network, run, step, selected, onStep, end = r
             stroke={STATE[states[i]].colour}
             strokeWidth={selected === i ? 4 : 2.2}
             strokeDasharray={LINE[states[i]]}
-            strokeOpacity={selected === null || selected === i ? 0.9 : 0.25} />
+            strokeOpacity={selected === null || selected === i ? 0.95 : 0.3} />
         ))}
-        <ReferenceLine y={run.target} stroke="#191919" strokeDasharray="2 3"
-          label={{ value: 'correct average', position: 'insideTopRight', fill: '#191919', fontSize: 11 }} />
-        {step <= end && <ReferenceLine x={step} stroke="#191919" strokeWidth={1.5} />}
+        <ReferenceLine y={run.target} stroke="#e6e8eb" strokeDasharray="2 3"
+          label={{ value: 'correct average', position: 'insideTopRight', fill: '#e6e8eb', fontSize: 11, fontFamily: 'IBM Plex Mono, monospace' }} />
+        {step <= end && <ReferenceLine x={step} stroke="#2dd4bf" strokeWidth={1.5} />}
       </LineChart>
     </ResponsiveContainer>
   )

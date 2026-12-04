@@ -1,4 +1,4 @@
-import { Controls, Handle, NodeToolbar, Position, ReactFlow, type Edge, type EdgeProps, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react'
+import { Background, BackgroundVariant, Controls, Handle, NodeToolbar, Position, ReactFlow, type Edge, type EdgeProps, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react'
 import { useEffect, useRef, useState } from 'react'
 import type { Tool } from './edit'
 import { plainReason } from './insights'
@@ -19,11 +19,11 @@ function Circle({ data }: NodeProps<Node<CircleData>>) {
     <div title={`Node ${data.label}: ${s.label}. ${data.text}`}
       className="relative flex flex-col items-center justify-center rounded-full border-[3px] leading-tight"
       style={{ width: 2 * R, height: 2 * R, borderColor: s.colour, cursor: 'pointer',
-        background: filled ? s.colour : '#fff', color: data.state === 'accused' || !filled ? '#191919' : '#fff',
-        boxShadow: data.selected ? '0 0 0 3px #19191955' : undefined }}>
+        background: filled ? s.colour : '#08090b', color: filled ? '#0a0b0d' : '#e6e8eb',
+        boxShadow: data.selected ? '0 0 0 3px #08090b, 0 0 0 5px #2dd4bf' : undefined }}>
       {data.menu && (
         <NodeToolbar isVisible position={data.menu.below ? Position.Bottom : Position.Top} offset={10}>
-          <button className="btn-dark whitespace-nowrap shadow-lg" disabled={!data.menu.attacker && !data.menu.canAttack}
+          <button className="btn-on whitespace-nowrap bg-[#0e2a27] shadow-[0_8px_24px_rgb(0_0_0/0.45)]" disabled={!data.menu.attacker && !data.menu.canAttack}
             title={!data.menu.attacker && !data.menu.canAttack ? 'This node sends to nobody, so it cannot lie' : 'Key: A'}
             onClick={(e) => { e.stopPropagation(); data.menu!.toggle() }}>
             {data.menu.attacker ? 'Remove attacker' : data.menu.canAttack ? 'Make attacker' : 'No outgoing links'}
@@ -31,11 +31,11 @@ function Circle({ data }: NodeProps<Node<CircleData>>) {
         </NodeToolbar>
       )}
       <Handle type="target" position={Position.Top} />
-      <span className="text-sm font-bold">{data.label}</span>
-      {!data.brief && <span className="text-[11px]">{data.text}</span>}
+      <span className="font-mono text-sm font-medium">{data.label}</span>
+      {!data.brief && <span className="font-mono text-[11px] opacity-80">{data.text}</span>}
       {s.mark && (
-        <span className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full border-2 bg-white text-xs font-bold text-neutral-900"
-          style={{ borderColor: s.colour }}>{s.mark}</span>
+        <span className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full border-2 bg-[#08090b] font-mono text-xs font-medium"
+          style={{ borderColor: s.colour, color: s.colour }}>{s.mark}</span>
       )}
       <Handle type="source" position={Position.Bottom} />
     </div>
@@ -61,7 +61,7 @@ function Arrow({ data }: EdgeProps<Edge<LinkData>>) {
     return `${tip.x},${tip.y} ${base.x + nx},${base.y + ny} ${base.x - nx},${base.y - ny}`
   }
   const path = `M${start.x},${start.y} Q${c.x},${c.y} ${end.x},${end.y}`
-  const colour = accusation ? '#8a5a00' : '#a3a3a3'
+  const colour = accusation ? '#ffbf47' : '#4a5260'
   return (
     <g opacity={faded}>
       {accusation && <title>{reason}</title>}
@@ -159,6 +159,7 @@ export default function NetworkView({ network, attackers, run, step, selected, t
         const p = flow.current?.screenToFlowPosition({ x: event.clientX, y: event.clientY })
         if (p) onPane(p.x, p.y)
       }}>
+      <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="#262a31" />
       <Controls showInteractive={false} />
     </ReactFlow>
     </div>

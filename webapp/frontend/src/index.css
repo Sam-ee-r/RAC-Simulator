@@ -1,30 +1,60 @@
 @import "tailwindcss";
 
-html, body, #root { height: 100%; }
-body { color: #1c1c1a; background: #f4f4f1; font-size: 15px; line-height: 1.45; }
-
-@layer components {
-  .panel { @apply rounded-xl border border-neutral-200 bg-white; }
-  .heading { @apply mb-2 text-base font-semibold; }
-  .muted { @apply text-[13px] text-neutral-600; text-wrap: pretty; }
-  .field { @apply w-full rounded-md border border-neutral-300 bg-white px-2 py-1 text-[15px] text-neutral-900; }
-  .btn { @apply rounded-md border border-neutral-300 bg-white px-3 py-1 text-sm hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40; }
-  .btn-dark { @apply rounded-md border border-neutral-900 bg-neutral-900 px-3 py-1 text-sm font-medium text-white hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-40; }
-  .link { @apply text-[13px] underline underline-offset-2 hover:text-neutral-900; }
+/* Colours and fonts: see DESIGN.md at the project root. */
+@theme {
+  --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --color-base: #0a0b0d;
+  --color-canvas: #08090b;
+  --color-panel: #121418;
+  --color-raised: #1b1e24;
+  --color-line: #2b2f37;
+  --color-wire: #3a414c;
+  --color-ink: #e6e8eb;
+  --color-ink-2: #9aa1ab;
+  --color-accent: #2dd4bf;
+  --color-on-accent: #0a0b0d;
+  --color-normal: #5aa9ff;
+  --color-attacker: #ff6b5e;
+  --color-accused: #ffbf47;
+  --color-undef: #8b93a0;
 }
 
-button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #2a78d6; outline-offset: 1px; }
+html { color-scheme: dark; }
+html, body, #root { height: 100%; }
+body { color: var(--color-ink); background: var(--color-base); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; }
+::selection { background: color-mix(in srgb, var(--color-accent) 35%, transparent); }
+* { scrollbar-color: var(--color-wire) transparent; scrollbar-width: thin; }
+input[type='checkbox'], input[type='range'] { accent-color: var(--color-accent); }
 
-/* handles are only anchors here; links are drawn by our own edge */
+@layer components {
+  .panel { @apply rounded-lg border border-line bg-panel; }
+  .heading { @apply mb-2 text-base font-medium; }
+  .label { @apply text-xs font-medium uppercase tracking-wide text-ink-2; }
+  .muted { @apply text-[13px] text-ink-2; text-wrap: pretty; }
+  .num { @apply font-mono tabular-nums; }
+  .field { @apply w-full rounded-md border border-line bg-base px-2 py-1 text-sm text-ink placeholder:text-ink-2 hover:border-wire; }
+  .btn { @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-line bg-raised px-3 py-1 text-sm text-ink hover:border-wire hover:bg-[#232730] disabled:cursor-not-allowed disabled:opacity-40; }
+  .btn-ghost { @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-sm text-ink-2 hover:bg-raised hover:text-ink disabled:cursor-not-allowed disabled:opacity-40; }
+  .btn-on { @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-accent bg-accent/10 px-3 py-1 text-sm text-accent; }
+  .btn-primary { @apply inline-flex items-center justify-center gap-1.5 rounded-md bg-accent px-4 py-1.5 text-sm font-medium text-on-accent hover:bg-[#5eead4] disabled:cursor-not-allowed disabled:opacity-40; }
+  .link { @apply text-[13px] text-ink-2 underline underline-offset-2 hover:text-ink; }
+}
+
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+/* drawing library: dark, with our own focus ring and handles hidden */
+#root .react-flow { color-scheme: dark; background: var(--color-canvas); --xy-controls-button-background-color: var(--color-raised);
+  --xy-controls-button-background-color-hover: #232730; --xy-controls-button-border-color: var(--color-line);
+  --xy-controls-button-color: var(--color-ink); --xy-attribution-background-color: transparent; }
+#root .react-flow__attribution a { color: var(--color-ink-2); font-size: 11px; }
+#root .react-flow__node:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 4px; border-radius: 9999px; }
 .react-flow__handle { opacity: 0; pointer-events: none; }
 .react-flow.adding .react-flow__pane { cursor: crosshair; }
 
-/* the drawing library's credit, at a readable size */
-#root .react-flow__attribution { font-size: 11px; }
-
 /* touch screens and narrow windows: targets big enough for a finger */
 @media (pointer: coarse), (max-width: 767px) {
-  .btn, .btn-dark, .field, [role='tab'] { min-height: 44px; }
+  .btn, .btn-ghost, .btn-on, .btn-primary, .field, [role='tab'] { min-height: 44px; }
   .link { display: inline-block; padding-block: 12px; }
   input[type='range'] { height: 44px; }
   input[type='checkbox'] { width: 22px; height: 22px; }
@@ -32,8 +62,4 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   #root .react-flow__controls-button { width: 44px; height: 44px; }
 }
 
-/* the library removes the focus outline from nodes; put a clear one back */
-#root .react-flow__node:focus-visible { outline: 3px solid #1c1c1a; outline-offset: 3px; border-radius: 9999px; }
-
-/* the app is light only; the library would otherwise follow the system dark mode */
-#root .react-flow { color-scheme: light; background: #fff; border-radius: 12px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
