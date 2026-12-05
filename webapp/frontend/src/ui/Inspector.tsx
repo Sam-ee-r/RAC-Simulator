@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react'
 import { conditions } from '../conditions'
 import { happenings, verdict, type HappeningKind } from '../insights'
 import { fmt, MAX_STEPS, out } from '../model'
-import { names } from './common'
+import { nodeNames } from './common'
 import type { Run } from './runs'
 
 const TONE = { good: 'border-accent/50', warn: 'border-accused/60', bad: 'border-attacker/60' }
@@ -60,8 +60,8 @@ export default function Inspector(p: Props) {
               <div><b className="font-medium">{paper.title}</b>{paper.reasons.map((r) => <div key={r} className="text-ink-2">{r}</div>)}</div>
             </div>
             <dl className="mt-2 grid grid-cols-2 gap-1 text-[13px]">
-              {([['Attackers', names(result.attackers)], ['Detected', names(result.summary.attackers_flagged)],
-                ['Honest accused', names(result.summary.honest_accused)], ['Final error', fmt(result.summary.final_error)]] as const).map(([k, val]) => (
+              {([['Attackers', nodeNames(result.attackers)], ['Detected', nodeNames(result.summary.attackers_flagged)],
+                ['Honest accused', nodeNames(result.summary.honest_accused)], ['Final error', fmt(result.summary.final_error)]] as const).map(([k, val]) => (
                 <div key={k} className="rounded-md bg-base/50 px-2 py-1"><dt className="text-ink-2">{k}</dt><dd className="num">{val}</dd></div>
               ))}
             </dl>

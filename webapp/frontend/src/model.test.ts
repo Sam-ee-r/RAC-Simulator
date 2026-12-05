@@ -32,9 +32,10 @@ describe('node state', () => {
     expect(nodeState(1, 2, [2], run)).toBe('accused')
   })
   it('shows what one node believes', () => {
-    expect(seenBy(1, 2, 1, [2], run)).toBe('caught')      // node 2 has detected the attacker
-    expect(seenBy(0, 2, 1, [2], run)).toBe('normal')      // node 1 has not, so it looks normal
-    expect(seenBy(0, 1, 2, [2], run)).toBe('accused')
+    expect(seenBy(1, 2, 1, run)).toBe('flagged')     // node 2 has detected the attacker
+    expect(seenBy(0, 2, 1, run)).toBe('normal')      // node 1 has not, so it looks normal
+    expect(seenBy(0, 1, 2, run)).toBe('flagged')     // an honest node it detected looks the same
+    expect(seenBy(1, 1, 2, run)).toBe('undefined')   // it knows its own estimate is lost, not that it is accused
   })
   it('recognises a two-faced attacker', () => {
     expect(twoFaced(net, { node: 1, at: 1, lie: 1, recipients: [2] })).toEqual({ lied: [2], told: [0] })

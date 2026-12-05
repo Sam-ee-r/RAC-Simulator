@@ -65,6 +65,9 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-accent);
   #root .react-flow__controls-button { width: 44px; height: 44px; }
 }
 
+/* a narrow drawing has no room for zoom buttons over its nodes; pinch and drag still zoom */
+@container (max-width: 520px) { .react-flow__controls { display: none; } }
+
 /* motion: messages travel along links; accusations draw themselves; an accused node pulses once */
 .msg { position: absolute; left: 0; top: 0; width: 5px; height: 5px; border-radius: 9999px; background: var(--color-ink-2);
   offset-rotate: 0deg; animation: travel linear both; }

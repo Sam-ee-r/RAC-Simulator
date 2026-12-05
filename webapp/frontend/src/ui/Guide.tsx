@@ -36,10 +36,12 @@ export default function Guide({ onClose }: { onClose: () => void }) {
         <li>The thin ring around each honest node takes a shade from its estimate. When the shades match, the nodes agree.</li>
         <li>Spread, in the corner of the drawing, is the largest minus the smallest estimate of the honest nodes. It falls to zero when they agree.</li>
       </ul>
+      <H>View as a node</H>
+      <p>After a run, View as (above the drawing) shows the network as one node knows it: whom it has detected and the values of the nodes it hears from. It cannot tell an attacker from an honest node it wrongly detected, which is why a lie told to only some neighbours works.</p>
       <H>Story mode</H>
       <p>After a run, Story (next to Play) replays it slowly and stops at each key moment, such as the lie, the first detection and the first accusation, with a short explanation. Space continues, Esc leaves.</p>
       <H>Repeating results</H>
-      <p>Runs are deterministic. Save keeps the network, attack and settings. Export, under a result, saves the settings together with every value and a fingerprint of the simulator that produced them. The list of runs is cleared when the page is closed.</p>
+      <p>Runs are deterministic. Save keeps the network, attack and settings. Export, under a result, saves the settings together with every value and a fingerprint of the simulator that produced them. Runs are kept in this browser, also after the page is closed, until you remove them from the Runs list.</p>
     </Modal>
   )
 }

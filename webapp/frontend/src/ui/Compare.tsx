@@ -3,7 +3,7 @@ import { download, fileStem } from '../export'
 import { focusEnd, landmarks, verdict } from '../insights'
 import { fmt } from '../model'
 import RunChart from '../RunChart'
-import { Modal, names } from './common'
+import { Modal, nodeNames } from './common'
 import { runLabel, type Run } from './runs'
 
 export default function Compare({ runs, onClose }: { runs: [Run, Run]; onClose: () => void }) {
@@ -15,8 +15,8 @@ export default function Compare({ runs, onClose }: { runs: [Run, Run]; onClose: 
     ['Network', (r) => `${r.experiment.network.nodes.length} nodes, ${r.experiment.network.links.length} links, f = ${r.experiment.network.f}`],
     ['Starting values', (r) => r.experiment.network.nodes.map((n) => n.value).join(', ')],
     ['Lie', (r) => r.experiment.attackers.map((a) => `${a.lie} at step ${a.at}`).join('; ') || 'none'],
-    ['Attackers detected', (r) => names(r.result.summary.attackers_flagged)],
-    ['Honest accused', (r) => names(r.result.summary.honest_accused)],
+    ['Attackers detected', (r) => nodeNames(r.result.summary.attackers_flagged)],
+    ['Honest accused', (r) => nodeNames(r.result.summary.honest_accused)],
     ['First honest accused at step', (r) => String(first(r) ?? 'never')],
     ['Correct average', (r) => fmt(r.result.target)],
     ['Final error', (r) => fmt(r.result.summary.final_error)],

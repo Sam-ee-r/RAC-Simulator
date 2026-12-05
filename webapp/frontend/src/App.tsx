@@ -94,6 +94,7 @@ export default function App() {
   const [down, setDown] = useState(false)
   const views = useRef(0)
   const runIds = useRef(0)
+  const stopAt = useRef<number | null>(null)       // where a replay started by Run pauses
   const drags = useRef(0)
   const filePicker = useRef<HTMLInputElement>(null)
 
@@ -111,7 +112,7 @@ export default function App() {
   const startStory = () => {
     if (!active || stale) return
     if (story !== null) { exitStory(); return }
-    setStep(0); setStory(0); setCaption(plot.length ? null : 'end'); setPlaying(plot.length > 0)
+    stopAt.current = null; setStep(0); setStory(0); setCaption(plot.length ? null : 'end'); setPlaying(plot.length > 0)
   }
   const nextChapter = () => {
     if (story === null) return
@@ -125,7 +126,7 @@ export default function App() {
     if (chapter && shownStep >= chapter.step) { setPlaying(false); setCaption(chapter) }
     else if (active && shownStep >= active.result.steps) { setPlaying(false); setCaption('end') }
   })
-  useEffect(() => { exitStory() }, [activeId, stale])   // a different run ends the story
+  useEffect(() => { if (story !== null) exitStory() }, [activeId, stale])   // a different run ends the story
 
   const report = useCallback((e: unknown) => {
     if (e instanceof ServerDown) setDown(true)
@@ -171,9 +172,11 @@ export default function App() {
 
   // live check shortly after the last change; positions do not count
   const checkKey = runKey({ ...exp, steps: 0 })
+  const why = inputProblem(network, attackers, MAX_STEPS)
+  const unchecked = why && /no nodes|starting value|lie|normal|valid/.test(why) ? why : null
   useEffect(() => {
     setCheck(null)
-    if (inputProblem(network, attackers, 1000)?.match(/no nodes|starting value|lie|normal|valid/)) return
+    if (unchecked) return
     const abort = new AbortController()
     const timer = setTimeout(() => {
       postCheck(network, exp.algorithm, attackers, abort.signal)
@@ -185,7 +188,7 @@ export default function App() {
 
   useEffect(() => {
     if (!playing || !active) return
-    if (step >= active.result.steps) { setPlaying(false); return }
+    if (step >= active.result.steps || (stopAt.current !== null && step >= stopAt.current)) { setPlaying(false); stopAt.current = null; return }
     // in a story, play slowly near key moments and skip quickly through quiet stretches
     const gap = story !== null && plot[story] ? plot[story].step - step : 0
     const pace = story === null || prefersLessMotion() ? speed : gap > 3 ? 'instant' : 'slow'
@@ -223,12 +226,21 @@ export default function App() {
     ])
     return { id: ++runIds.current, experiment: e, result, check: paper, simulator, ranAt: new Date().toISOString() }
   }
-  const show = (r: Run) => { setActiveId(r.id); setStep(opening(r.result)); setPlaying(false); setViewAs(null) }
+  const show = (r: Run) => { setActiveId(r.id); setStep(opening(r.result)); setPlaying(false); setViewAs(null); stopAt.current = null }
+  /** Play a fresh run from just before its first lie up to the first key moment, unless motion is off. */
+  const replay = (r: Run) => {
+    const lies = r.experiment.attackers.map((a) => a.at)
+    const end = opening(r.result)
+    if (!lies.length || speed === 'instant' || prefersLessMotion() || end >= r.result.steps) return
+    const from = Math.max(0, Math.min(...lies) - 1)
+    if (from >= end) return
+    setStep(from); stopAt.current = end; setPlaying(true)
+  }
 
   async function run(what: Experiment = exp) {
     if (inputProblem(what.network, what.attackers, what.steps) || busy) return
     setBusy(true); setError('')
-    try { const r = await execute(what); setRuns((all) => [...all, r]); show(r); setDown(false) }
+    try { const r = await execute(what); setRuns((all) => [...all, r]); show(r); replay(r); setDown(false) }
     catch (e) { report(e) }
     finally { setBusy(false) }
   }
@@ -297,8 +309,8 @@ export default function App() {
     if (tool !== 'node') { setSelected(null); setFrom(null) }
     else if (network.nodes.length < MAX_NODES) { apply(addNode(draft, x, y)); setSelected(network.nodes.length) }
   }
-  const step_ = (s: number) => { setPlaying(false); setStep(s) }
-  const togglePlay = () => { if (!playing && active && step >= active.result.steps) setStep(0); setPlaying(!playing) }
+  const step_ = (s: number) => { setPlaying(false); stopAt.current = null; setStep(s) }
+  const togglePlay = () => { stopAt.current = null; if (!playing && active && step >= active.result.steps) setStep(0); setPlaying(!playing) }
   const goBack = () => { setHistory(undo); setFrom(null); setPlaying(false) }
   const goForward = () => { setHistory(redo); setFrom(null); setPlaying(false) }
 
@@ -381,7 +393,7 @@ export default function App() {
     { id: 'guide', label: 'Guide', group: 'Help', run: () => setGuide(true) },
   ]
   const storyCaption = story !== null && caption !== null ? (
-    <StoryCaption docked={narrow} chapter={caption === 'end' ? null : caption} part={Math.min(story + 1, plot.length)} parts={plot.length}
+    <StoryCaption chapter={caption === 'end' ? null : caption} part={Math.min(story + 1, plot.length)} parts={plot.length}
       ending={caption === 'end' && active ? { title: verdict(active.result).title, detail: verdict(active.result).detail } : null}
       onNext={nextChapter} onExit={exitStory} />
   ) : null
@@ -438,8 +450,8 @@ export default function App() {
           </button>
           <span className="min-w-0 flex-1" />
           {message && (where
-            ? <button role="alert" className="max-w-sm text-left text-[13px] text-attacker underline underline-offset-2" onClick={() => setTab(where.tab)}>{message}</button>
-            : <span role="alert" className="max-w-sm text-[13px] text-attacker">{message}</span>)}
+            ? <button role="alert" title={message} className="whitespace-nowrap text-[13px] text-attacker underline underline-offset-2" onClick={() => setTab(where.tab)}>Can't run yet: see {where.tab}</button>
+            : <span role="alert" title={message} className="min-w-0 max-w-sm truncate text-[13px] text-attacker">{message}</span>)}
           <button className="btn num !text-[13px]" title="Open settings" onClick={() => setTab('Settings')}>
             Alg {exp.algorithm} · f {network.f} · {Number.isNaN(exp.steps) ? '?' : exp.steps} steps · {attackers.length} {attackers.length === 1 ? 'attacker' : 'attackers'}
           </button>
@@ -480,13 +492,12 @@ export default function App() {
           </div>
           )}
           <main className="order-first flex flex-col gap-2 lg:order-none lg:min-h-0">
-            <div className="h-[460px] shrink-0 lg:h-auto lg:min-h-[300px] lg:flex-[1.4] lg:shrink">
+            <div className={`h-[460px] shrink-0 lg:h-auto lg:flex-[1.4] lg:shrink ${story !== null ? 'lg:min-h-[270px]' : drawer && !focus ? 'lg:min-h-[360px]' : 'lg:min-h-[300px]'}`}>
               <Canvas view={view} network={network} attackers={attackerIds} run={shown} step={shownStep} selected={node}
                 tool={tool} twoWay={twoWay} from={from} check={check} accusations={shown ? arrows(shown, shownStep, node, allArrows) : []}
                 setTool={setTool} setTwoWay={setTwoWay} onNode={onNode} onPane={onPane} onGuide={() => setGuide(true)}
-                onStart={loadPreset} viewAs={shown ? viewAs : null} setViewAs={setViewAs}
+                onStart={loadPreset} unchecked={unchecked} viewAs={shown ? viewAs : null} setViewAs={setViewAs}
                 liars={attackers} travel={prefersLessMotion() ? 0 : story !== null ? (plot[story] && plot[story].step - shownStep > 3 ? 0 : TIMING.slow.travel) : TIMING[speed].travel}
-                overlay={narrow ? null : storyCaption}
                 splits={Object.fromEntries(attackers.flatMap((a) => {
                   const two = twoFaced(network, a)
                   return two ? [[a.node, two.lied.length / (two.lied.length + two.told.length)]] : []
@@ -497,12 +508,18 @@ export default function App() {
                 onMoveStart={() => { drags.current++ }}
                 onMove={(i, x, y) => apply({ network: moveNode(network, i, x, y), attackers }, `drag-${drags.current}`)} />
             </div>
-            {narrow && (storyCaption || (tool === 'select' && nodeCard)) && <div className="space-y-2">{storyCaption}{tool === 'select' && nodeCard}</div>}
-            <div className="h-[320px] shrink-0 lg:h-auto lg:min-h-[250px] lg:flex-1 lg:shrink">
+            {/* Story keeps one slot of fixed height, so the network does not jump between key moments */}
+            {story !== null && (
+              <div className="shrink-0 lg:h-[148px]">
+                {storyCaption ?? <p className="panel muted flex h-full items-center justify-center p-3">Playing to the next key moment. Esc leaves.</p>}
+              </div>
+            )}
+            {narrow && tool === 'select' && nodeCard}
+            <div className={`h-[320px] shrink-0 lg:h-auto lg:flex-1 lg:shrink ${story !== null ? 'lg:min-h-[230px]' : drawer && !focus ? 'lg:min-h-[180px]' : 'lg:min-h-[250px]'}`}>
               <Timeline run={active} stale={stale} step={shownStep} playing={playing} selected={node} allArrows={allArrows} speed={speed} onSpeed={setSpeed} story={story !== null} onStory={startStory} onRestore={() => active && replace(active.experiment, true)}
                 onStep={step_} onAllArrows={setAllArrows} onPlay={togglePlay} />
             </div>
-            {!focus && (
+            {!focus && story === null && (
               <Drawer open={drawer} tab={drawerTab} run={active} step={shownStep} selected={node} check={check}
                 onTab={setDrawerTab} onToggle={() => setDrawer(!drawer)} onSelect={(i) => { setTool('select'); setSelected(i) }} onStep={step_} />
             )}

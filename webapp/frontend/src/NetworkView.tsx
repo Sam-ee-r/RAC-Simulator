@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Tool } from './edit'
 import { plainReason } from './insights'
 import { drawnLinks, fmt, nodeState, seenBy, STATE, type NodeState } from './model'
-import { flows, shade, spread } from './motion'
+import { flows, shade } from './motion'
 import type { Attacker, LogEntry, Network, RunReply } from './types'
 
 const R = 24                                            // node radius
@@ -125,7 +125,8 @@ function Arrow({ id, data }: EdgeProps<Edge<LinkData>>) {
   )
 }
 
-const FIT = { padding: 0.14, maxZoom: 1.3 }
+// a plain number would mean pixels (0.14 rounds to none), so the margin is given as a share
+const FIT = { padding: '7%', maxZoom: 1.3 } as const
 const LABELS = { 'node.a11yDescription.default': 'Press Enter or Space to use the current tool on this node.',
   'node.a11yDescription.keyboardDisabled': 'Press Enter or Space to use the current tool on this node.' }
 const nodeTypes = { circle: Circle }
@@ -195,7 +196,7 @@ export default function NetworkView({ network, attackers, splits, deceived, liar
   const middleY = (Math.min(...ys) + Math.max(...ys)) / 2
   const viewing = viewAs !== null && run !== null
   const hears = new Set(viewing ? network.links.filter(([, b]) => b === viewAs).map(([a]) => a) : [])
-  const state = (i: number) => (viewing ? seenBy(viewAs, i, step, attackers, run) : nodeState(i, step, attackers, run))
+  const state = (i: number) => (viewing ? seenBy(viewAs, i, step, run) : nodeState(i, step, attackers, run))
   const honest = run ? run.normal : []
   const starts = honest.map((i) => network.nodes[i]?.value ?? 0)
   const lo = Math.min(...starts), hi = Math.max(...starts)
@@ -205,9 +206,11 @@ export default function NetworkView({ network, attackers, splits, deceived, liar
   const text = (i: number) => run && run.estimates[step][i] === null ? 'undef.' : fmt(run ? run.estimates[step][i] : network.nodes[i].value)
   const nodes: Node<CircleData>[] = network.nodes.map((n, i) => ({
     id: String(i), type: 'circle', position: { x: n.x, y: n.y },
-    ariaLabel: `Node ${i + 1}, ${STATE[state(i)].label}${viewing && i !== viewAs ? ` as seen by node ${viewAs + 1}` : ''}${!viewing && deceived[i] !== undefined ? `, hears the lie from node ${deceived[i] + 1}` : ''}, value ${text(i)}`,
-    width: 2 * R, height: 2 * R,
-    data: { label: i + 1, state: state(i), selected: selected === i, brief: dense && selected !== i, text: text(i),
+    ariaLabel: `Node ${i + 1}, ${viewing && i !== viewAs ? (state(i) === 'flagged' ? `detected by node ${viewAs + 1}` : `not detected by node ${viewAs + 1}`) : STATE[state(i)].label}${!viewing && deceived[i] !== undefined ? `, hears the lie from node ${deceived[i] + 1}` : ''}, value ${text(i)}`,
+    // every node is the same size; saying it is already measured lets fitView run whenever asked
+    // (without it the request waits for a node to change size, and the drawing never refits)
+    width: 2 * R, height: 2 * R, measured: { width: 2 * R, height: 2 * R },
+    data: { label: i + 1, state: state(i), selected: selected === i, brief: (dense && selected !== i) || (viewing && i !== viewAs && !hears.has(i)), text: text(i),
       value: run ? run.estimates[step][i] : n.value, tween: run ? Math.round(travel * 0.8) : 0,
       halo: run && !viewing && honest.includes(i) ? shade(run.estimates[step][i], lo, hi) : null,
       dim: viewing && i !== viewAs && !hears.has(i), viewer: viewing && i === viewAs,
@@ -259,16 +262,8 @@ export default function NetworkView({ network, attackers, splits, deceived, liar
           </div>
         </ViewportPortal>
       )}
-      <Controls showInteractive={false} position="top-right" />
+      <Controls showInteractive={false} position="top-right" fitViewOptions={FIT} />
     </ReactFlow>
-    {run && !viewing && (() => {
-      const s = spread(run, step)
-      return (
-        <p title="Largest minus smallest estimate of the honest nodes; zero means they agree" className="absolute left-2 top-2 rounded-md border border-line bg-panel/90 px-2 py-1 font-mono text-xs">
-          <span className="text-ink-2">spread </span>{s === null ? 'undefined' : fmt(s)}<span className="text-ink-2"> · step </span>{step}
-        </p>
-      )
-    })()}
     </div>
   )
 }

@@ -3,6 +3,8 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { STATE, type NodeState } from '../model'
 
 export const names = (ids: number[]) => ids.map((i) => i + 1).join(', ') || 'none'
+/** "node 2", "nodes 3, 4" or "none", so node numbers do not read as counts. */
+export const nodeNames = (ids: number[]) => (ids.length === 0 ? 'none' : `${ids.length === 1 ? 'node' : 'nodes'} ${names(ids)}`)
 
 /** A small node symbol, the same circle as in the drawing. */
 export function Dot({ state, size = 16 }: { state: NodeState; size?: number }) {

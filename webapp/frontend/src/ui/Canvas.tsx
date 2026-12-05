@@ -1,7 +1,8 @@
 import { CirclePlus, Eye, MousePointer2, ShieldAlert, ShieldCheck, ShieldQuestion, Spline, Trash2 } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { MAX_NODES, type Tool } from '../edit'
-import { STATE, type NodeState } from '../model'
+import { fmt, STATE, type NodeState } from '../model'
+import { spread } from '../motion'
 import NetworkView from '../NetworkView'
 import type { Attacker, CheckReply, LogEntry, Network, RunReply } from '../types'
 import { Dot } from './common'
@@ -11,7 +12,8 @@ export const TOOLS: { tool: Tool; label: string; key: string; Icon: typeof Mouse
   { tool: 'link', label: 'Add link', key: 'L', Icon: Spline }, { tool: 'delete', label: 'Delete', key: 'D', Icon: Trash2 },
 ]
 
-const SHORT: Record<NodeState, string> = { normal: 'Normal', attacker: 'Attacker', caught: 'Detected', accused: 'Accused', undefined: 'Undefined' }
+const SHORT: Record<NodeState, string> = { normal: 'Normal', attacker: 'Attacker', caught: 'Detected', accused: 'Accused', undefined: 'Undefined', flagged: 'Detected by it' }
+const rank = (passed: boolean | null) => (passed === false ? 0 : passed === null ? 1 : 2)
 const Deceived = () => <span className="h-2.5 w-2.5 shrink-0 rotate-45 rounded-[2px] bg-attacker" aria-hidden="true" />
 
 interface Props {
@@ -21,12 +23,25 @@ interface Props {
   onNode: (i: number) => void; onPane: (x: number, y: number) => void; onLink: (a: number, b: number) => void
   onMove: (i: number, x: number, y: number) => void; onMoveStart: () => void; onGuide: () => void
   onStart: (preset: string) => void
-  splits: Record<number, number>; deceived: Record<number, number>; liars: Attacker[]; travel: number; card: ReactNode; overlay: ReactNode; viewAs: number | null; setViewAs: (n: number | null) => void
+  /** the setup cannot be checked until this is fixed */
+  unchecked: string | null
+  splits: Record<number, number>; deceived: Record<number, number>; liars: Attacker[]; travel: number; card: ReactNode; viewAs: number | null; setViewAs: (n: number | null) => void
 }
 
 export default function Canvas(p: Props) {
   const [open, setOpen] = useState(false)
   const [key, setKey] = useState(false)
+  const conditionsBox = useRef<HTMLDivElement>(null)
+  // the conditions list closes with Esc or a click elsewhere, and focus returns to its badge
+  useEffect(() => {
+    if (!open) return
+    const box = conditionsBox.current
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); box?.querySelector('button')?.focus() } }
+    const click = (e: PointerEvent) => { if (box && !box.contains(e.target as Node)) setOpen(false) }
+    window.addEventListener('keydown', key)
+    window.addEventListener('pointerdown', click)
+    return () => { window.removeEventListener('keydown', key); window.removeEventListener('pointerdown', click) }
+  }, [open])
   const dense = p.network.nodes.length > 16
   useEffect(() => {
     if (!key) return
@@ -35,7 +50,7 @@ export default function Canvas(p: Props) {
     return () => window.removeEventListener('keydown', close)
   }, [key])
   const failed = p.check?.checks.filter((c) => c.passed === false).length ?? 0
-  const badge = !p.check ? { text: p.network.nodes.length ? 'Checking…' : 'Nothing to check', cls: 'border-line text-ink-2', Icon: ShieldQuestion }
+  const badge = !p.check ? { text: !p.network.nodes.length ? 'Nothing to check' : p.unchecked ? 'Not checked: fix the setup' : 'Checking…', cls: 'border-line text-ink-2', Icon: ShieldQuestion }
     : failed ? { text: `${failed} ${failed === 1 ? 'condition fails' : 'conditions fail'}`, cls: 'border-accused/60 text-accused', Icon: ShieldAlert }
     : p.check.verdict === 'unverified' ? { text: 'Not fully verified', cls: 'border-line text-ink-2', Icon: ShieldQuestion }
     : { text: "Meets the paper's conditions", cls: 'border-accent/50 text-accent', Icon: ShieldCheck }
@@ -67,13 +82,14 @@ export default function Canvas(p: Props) {
             </select>
           </label>
         )}
-        <div className="relative ml-auto">
-          <button className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-[13px] ${badge.cls}`} aria-expanded={open} disabled={!p.check} onClick={() => setOpen(!open)}>
+        <div ref={conditionsBox} className="relative ml-auto">
+          <button className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-[13px] ${badge.cls}`} aria-expanded={open} disabled={!p.check}
+            title={!p.check && p.unchecked ? p.unchecked : undefined} onClick={() => setOpen(!open)}>
             <badge.Icon size={15} aria-hidden="true" />{badge.text}
           </button>
           {open && p.check && (
             <ul className="panel absolute right-0 top-full z-30 mt-1 max-h-72 w-80 space-y-2 overflow-y-auto p-3 text-[13px] shadow-[0_8px_24px_rgb(0_0_0/0.45)]">
-              {p.check.checks.map((c) => (
+              {[...p.check.checks].sort((a, b) => rank(a.passed) - rank(b.passed)).map((c) => (
                 <li key={c.name} className="flex gap-2">
                   <span className={`num w-8 shrink-0 ${c.passed === true ? 'text-accent' : c.passed === false ? 'text-accused' : 'text-ink-2'}`}>{c.passed === true ? 'pass' : c.passed === false ? 'fail' : '?'}</span>
                   <div>{c.name}<div className="text-ink-2">{c.detail}</div></div>
@@ -90,7 +106,6 @@ export default function Canvas(p: Props) {
           selected={p.tool === 'link' ? p.from : p.selected} viewAs={p.run ? p.viewAs : null} tool={p.tool} accusations={p.accusations}
           card={p.tool === 'select' ? p.card : null}
           onNode={p.onNode} onPane={p.onPane} onLink={p.onLink} onMove={p.onMove} onMoveStart={p.onMoveStart} />
-        {p.overlay}
         {p.run && p.viewAs === null && dense && (
           <p className="pointer-events-none absolute bottom-2 left-2 max-w-sm rounded-md border border-line bg-panel/90 px-2.5 py-1.5 text-[13px] text-ink-2">
             Large network: {p.attackers.length || p.selected !== null ? 'only messages from attackers and the selected node are drawn.' : 'select a node to see its messages and value.'}
@@ -98,7 +113,7 @@ export default function Canvas(p: Props) {
         )}
         {p.run && p.viewAs !== null && (
           <p className="pointer-events-none absolute bottom-2 left-2 max-w-sm rounded-md border border-accent/40 bg-panel/90 px-2.5 py-1.5 text-[13px]">
-            Seen by node {p.viewAs + 1}: only the nodes it hears from are bright, and others look normal unless it has detected them.
+            Seen by node {p.viewAs + 1}: it knows only whom it has detected and the values of the nodes it hears from. It cannot tell an attacker from an honest node it detected.
           </p>
         )}
         {p.network.nodes.length === 0 && (
@@ -116,9 +131,18 @@ export default function Canvas(p: Props) {
         )}
       </div>
       <div className="relative flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line px-3 py-1 text-xs text-ink-2">
-        {(['normal', 'attacker', 'caught', 'accused'] as NodeState[]).map((k) => <span key={k} className="flex items-center gap-1.5"><Dot state={k} size={13} />{SHORT[k]}</span>)}
-        <span className="flex items-center gap-1.5"><Deceived />Hears the lie</span>
-        <button className="link ml-auto !text-xs" aria-expanded={key} onClick={() => setKey(!key)}>Full key</button>
+        {((p.run && p.viewAs !== null ? ['normal', 'flagged', 'undefined'] : ['normal', 'attacker', 'caught', 'accused']) as NodeState[])
+          .map((k) => <span key={k} className="flex items-center gap-1.5"><Dot state={k} size={13} />{k === 'flagged' && p.viewAs !== null ? `Detected by node ${p.viewAs + 1}` : SHORT[k]}</span>)}
+        {!(p.run && p.viewAs !== null) && <span className="flex items-center gap-1.5"><Deceived />Hears the lie</span>}
+        {p.run && p.viewAs === null && (() => {
+          const s = spread(p.run, p.step)
+          return (
+            <span title="Largest minus smallest estimate of the honest nodes; zero means they agree" className="num ml-auto whitespace-nowrap text-ink">
+              <span className="text-ink-2">spread </span>{s === null ? 'undefined' : fmt(s)}
+            </span>
+          )
+        })()}
+        <button className={`link !text-xs ${p.run && p.viewAs === null ? '' : 'ml-auto'}`} aria-expanded={key} onClick={() => setKey(!key)}>Full key</button>
         {key && (
           <ul aria-label="Full key" className="panel absolute bottom-full right-1 z-30 mb-1 max-h-64 w-72 space-y-1.5 overflow-y-auto p-3 text-[13px] text-ink shadow-[0_8px_24px_rgb(0_0_0/0.45)]">
             {(Object.keys(STATE) as NodeState[]).map((k) => <li key={k} className="flex items-center gap-2"><Dot state={k} size={14} />{STATE[k].label}</li>)}

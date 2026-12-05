@@ -28,7 +28,7 @@ export function verdict(run: RunReply): Verdict {
   const { honest_accused: accused, attackers_flagged: flagged, final_error: error } = run.summary
   const average = error === null ? 'Some normal node ends with an undefined estimate.'
     : error < CLOSE ? `Normal nodes reached the correct average, ${fmt(run.target)}.`
-    : `By step ${run.steps} the largest gap from the correct average, ${fmt(run.target)}, is ${fmt(error)}.`
+    : `The correct average is ${fmt(run.target)}. At step ${run.steps} the largest gap from it is ${fmt(error)}.`
   if (accused.length) {
     return { tone: 'bad', title: `${accused.length} honest ${accused.length === 1 ? 'node was' : 'nodes were'} wrongly accused`,
       detail: `${nodes(accused)}. ${average}` }
@@ -37,7 +37,7 @@ export function verdict(run: RunReply): Verdict {
   const exact = error !== null && error < CLOSE
   if (!missed.length && stillConverging(run)) {
     return { tone: 'warn', converging: true, title: run.attackers.length ? 'Attackers detected, still converging' : 'Still converging, nobody accused',
-      detail: `No honest node was accused. By step ${run.steps} the gap from the correct average, ${fmt(run.target)}, is ${fmt(error)} and still shrinking.` }
+      detail: `No honest node was accused. The correct average is ${fmt(run.target)}. At step ${run.steps} the gap from it is ${fmt(error)} and still shrinking.` }
   }
   if (run.attackers.length === 0) {
     return { tone: exact ? 'good' : 'warn', title: exact ? 'Correct average, nobody accused' : 'Correct average not reached', detail: average }

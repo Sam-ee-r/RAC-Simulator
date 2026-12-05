@@ -23,19 +23,21 @@ export default function Timeline({ run, stale, step, playing, selected, allArrow
   return (
     <div className="panel @container flex h-full min-h-0 flex-col gap-1 p-2">
       <div className="flex items-center gap-1.5">
-        <button className="btn-on w-9 !px-0" title="Play or pause (Space)" aria-label={playing ? 'Pause' : 'Play'} onClick={onPlay}>
+        <button className="btn-on w-9 shrink-0 !px-0" title="Play or pause (Space)" aria-label={playing ? 'Pause' : 'Play'} onClick={onPlay}>
           {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
         </button>
-        <button className={story ? 'btn-on !px-2' : 'btn-ghost'} aria-label="Story" aria-pressed={story} onClick={stale ? () => setAsked(true) : onStory}
+        <button className={`shrink-0 ${story ? 'btn-on !px-2' : 'btn-ghost'}`} aria-label="Story" aria-pressed={story} onClick={stale ? () => setAsked(true) : onStory}
           title={stale ? "Story needs this run's setup on screen" : 'Story mode: plays slowly and stops at each key moment'}>
           <BookOpen size={15} aria-hidden="true" /><span className="hidden @[460px]:inline">Story</span>
         </button>
-        <button className="btn-ghost !px-1.5" title="Left arrow" aria-label="Back one step" disabled={step === 0} onClick={() => onStep(step - 1)}><ChevronLeft size={16} aria-hidden="true" /></button>
-        <button className="btn-ghost !px-1.5" title="Right arrow" aria-label="Forward one step" disabled={step === result.steps} onClick={() => onStep(step + 1)}><ChevronRight size={16} aria-hidden="true" /></button>
+        <button className="btn-ghost shrink-0 !px-1.5" title="Left arrow" aria-label="Back one step" disabled={step === 0} onClick={() => onStep(step - 1)}><ChevronLeft size={16} aria-hidden="true" /></button>
+        <button className="btn-ghost shrink-0 !px-1.5" title="Right arrow" aria-label="Forward one step" disabled={step === result.steps} onClick={() => onStep(step + 1)}><ChevronRight size={16} aria-hidden="true" /></button>
         <input aria-label="Step" type="range" className="min-w-[96px] flex-1" min={0} max={end} value={Math.min(step, end)} onChange={(e) => onStep(Number(e.target.value))} />
         <span className="num shrink-0 whitespace-nowrap text-right text-[13px]"><span className="text-ink">{step}</span><span className="text-ink-2"> / {result.steps}</span></span>
-        <button className="btn-ghost !px-1.5" title={end < result.steps ? 'Show whole run' : 'Zoom to the action'} aria-label={end < result.steps ? 'Show whole run' : 'Zoom to the action'} onClick={() => setWhole(!whole)}>
-          {end < result.steps ? <Maximize2 size={15} aria-hidden="true" /> : <Minimize2 size={15} aria-hidden="true" />}
+        <button className="btn-ghost shrink-0 !px-1.5 text-xs" title={end < result.steps ? `The slider and chart show steps 0 to ${end}. Show all ${result.steps}` : 'Zoom in on the steps where things happen'}
+          aria-label={end < result.steps ? `Showing steps 0 to ${end}. Show all ${result.steps} steps` : `Showing all ${result.steps} steps. Zoom in on steps 0 to ${zoom}`} onClick={() => setWhole(!whole)}>
+          {end < result.steps ? <Maximize2 size={14} aria-hidden="true" /> : <Minimize2 size={14} aria-hidden="true" />}
+          <span className="num whitespace-nowrap">{end < result.steps ? `0 to ${end}` : 'all'}</span>
         </button>
       </div>
       {asked && stale && (

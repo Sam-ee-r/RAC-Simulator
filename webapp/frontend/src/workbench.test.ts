@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { EMPTY, experimentText, parseExperiment, runKey, type Experiment } from './experiment'
 import { accusationsCsv, estimatesCsv, figure, fileStem, forPrint, resultJson } from './export'
 import { change, redo, start, undo } from './history'
-import { conditions } from './conditions'
+import { conditions, tidy } from './conditions'
 import { findProblem } from './model'
 import { arrows, focusEnd, grouped, happenings, landmarks, nodeStory, verdict } from './insights'
 import { inputProblem } from './model'
@@ -48,8 +48,10 @@ describe('honest statements', () => {
     expect(verdict(stuck).title).toBe('Correct average not reached')
   })
   it('states whether a run was inside the paper\'s guarantees', () => {
+    expect(tidy('node(s) 2 send different messages')).toBe('node 2 sends different messages')
+    expect(tidy('node(s) 2, 5 hear more than 1 attackers')).toBe('nodes 2, 5 hear more than 1 attackers')
     const c = (passed: boolean | null) => ({ name: 'Same message', passed, detail: 'node 6 differs' })
-    expect(conditions({ verdict: 'outside', checks: [c(false)] })).toMatchObject({ inside: false, reasons: ['Same message: node 6 differs'] })
+    expect(conditions({ verdict: 'outside', checks: [c(false)] })).toMatchObject({ inside: false, reasons: ['Fails: Same message. Node 6 differs'] })
     expect(conditions({ verdict: 'unverified', checks: [c(null)] }).inside).toBeNull()
     expect(conditions({ verdict: 'guaranteed', checks: [c(true)] }).inside).toBe(true)
     expect(conditions(null).title).toMatch(/not recorded/)

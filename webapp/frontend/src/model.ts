@@ -3,7 +3,7 @@ import type { Attacker, LogEntry, Network, RunReply } from './types'
 
 export const MAX_STEPS = 1000
 
-export type NodeState = 'normal' | 'attacker' | 'caught' | 'accused' | 'undefined'
+export type NodeState = 'normal' | 'attacker' | 'caught' | 'accused' | 'undefined' | 'flagged'
 
 export const STATE: Record<NodeState, { label: string; colour: string; mark: string }> = {
   normal: { label: 'Normal', colour: '#5aa9ff', mark: '' },
@@ -11,10 +11,11 @@ export const STATE: Record<NodeState, { label: string; colour: string; mark: str
   caught: { label: 'Attacker detected', colour: '#ff6b5e', mark: '✕' },
   accused: { label: 'Honest node accused', colour: '#ffbf47', mark: '!' },
   undefined: { label: 'Estimate undefined', colour: '#8b93a0', mark: '?' },
+  flagged: { label: 'Detected by the node viewed as', colour: '#e6e8eb', mark: '✕' },
 }
 
 /** Line style in the chart, so states differ by more than colour. */
-export const LINE: Record<NodeState, string | undefined> = { normal: undefined, attacker: '5 3', caught: '5 3', accused: '10 3 2 3', undefined: '2 3' }
+export const LINE: Record<NodeState, string | undefined> = { normal: undefined, attacker: '5 3', caught: '5 3', accused: '10 3 2 3', undefined: '2 3', flagged: '5 3' }
 
 export const out = (net: Network, node: number) =>
   net.links.filter(([a]) => a === node).map(([, b]) => b).sort((a, b) => a - b)
@@ -29,13 +30,13 @@ export function nodeState(i: number, step: number, attackers: number[], run: Run
 }
 
 /**
- * What node `viewer` believes about node i at this step: only its own detections count, so an
- * attacker it has not detected looks normal to it. The viewer itself is shown as it really is.
+ * What node `viewer` knows about node i at this step. It cannot tell an attacker from an honest
+ * node it has wrongly detected, so both are just 'flagged'; anything it has not detected looks
+ * normal. About itself it knows only whether its own estimate is undefined, not who accuses it.
  */
-export function seenBy(viewer: number, i: number, step: number, attackers: number[], run: RunReply): NodeState {
-  if (i === viewer) return nodeState(i, step, attackers, run)
-  if (!run.detected[step][viewer].includes(i)) return 'normal'
-  return attackers.includes(i) ? 'caught' : 'accused'
+export function seenBy(viewer: number, i: number, step: number, run: RunReply): NodeState {
+  if (i === viewer) return run.estimates[step][viewer] === null ? 'undefined' : 'normal'
+  return run.detected[step][viewer].includes(i) ? 'flagged' : 'normal'
 }
 
 /** Truth and lie recipients of an attacker that lies to only some of its out-neighbours. */
