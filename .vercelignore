@@ -1,0 +1,11 @@
+.venv
+.claude
+.pytest_cache
+__pycache__
+/tests
+/docs
+/webapp/tests
+/webapp/examples
+/webapp/frontend/node_modules
+*.png
+*.md

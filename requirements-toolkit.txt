@@ -1,0 +1,5 @@
+# The simulator, its experiments, figures and tests.
+# requirements.txt is for the hosted web server; the web app uses webapp/requirements.txt.
+numpy
+matplotlib
+pytest

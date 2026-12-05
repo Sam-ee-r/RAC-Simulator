@@ -1,0 +1,13 @@
+[
+  {"name": "blank", "title": "Blank"},
+  {"name": "paper-fig4b", "title": "Paper Fig. 4(b): 14 nodes"},
+  {"name": "paper-fig5a", "title": "Paper Fig. 5(a): 5-node wheel"},
+  {"name": "paper-fig5b", "title": "Paper Fig. 5(b): 6 nodes"},
+  {"name": "paper-fig6a", "title": "Paper Fig. 6(a): fewer links"},
+  {"name": "paper-fig8", "title": "Paper Fig. 8: 8 nodes"},
+  {"name": "paper-fig11", "title": "Paper Fig. 11: 30 nodes"},
+  {"name": "cdc2024-fig1", "title": "CDC 2024 Fig. 1: 7 nodes"},
+  {"name": "random-8", "title": "Random graph: 8 nodes"},
+  {"name": "random-10", "title": "Random graph: 10 nodes"},
+  {"name": "random-12", "title": "Random graph: 12 nodes"}
+]

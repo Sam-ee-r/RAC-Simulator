@@ -1,6 +1,8 @@
 # Web frontend design: RAC network builder
 
-Date: 3 December 2026. Status: agreed design, no code written yet.
+Date: 3 December 2026. Status: agreed design. Build steps 1 to 3 done (server; run
+and view presets; editing, save and open). Compare not started. shadcn/ui is not used yet: plain
+Tailwind has been enough.
 
 ## Purpose
 
@@ -129,10 +131,11 @@ Limits for this version: 30 nodes and 1000 steps.
 3. Editing, live checks, save and load.
 4. Compare.
 
-## To check while building
+## Checked while building the server
 
-- Whether Algorithm 2 runs sensibly on a network with one-way links. If not, disable Run for
-  that case and say why.
-- How long the exhaustive connectivity check takes near 20 nodes. If it is slow, show
-  "checking" and drop replies for outdated edits.
-- Which Python the team uses: the packages must be installed for that same interpreter.
+- Algorithm 2 with no attacker on the one-way paper graphs Fig. 4(b), 5(b) and 8 flagged nobody
+  and reached the average. Run stays allowed, labelled outside the guarantees.
+- The exhaustive connectivity check took 0.74 s on one dense 20-node graph (0.04 s at 16). The
+  page should still show "checking" and drop replies for outdated edits.
+- FastAPI was not installed. On Sameer's Mac it is in a `.venv` in the project, made from
+  Python 3.12 with `--system-site-packages`.

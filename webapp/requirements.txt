@@ -1,0 +1,6 @@
+numpy
+fastapi
+uvicorn
+# for the tests
+pytest
+httpx

@@ -3,8 +3,9 @@
 Simulator for Resilient Average Consensus (Yuan & Ishii, arXiv:2405.18752).
 
 ```
-pip install numpy pytest matplotlib
-python -m pytest -q        # 125 tests (~75 s); add -m 'not slow' to skip the 30-node run
+pip install -r requirements-toolkit.txt
+python -m pytest tests -q  # 163 toolkit tests; add -m "not slow" to skip the 30-node run
+# web app tests too: pip install -r webapp/requirements.txt, then python -m pytest -q  (238 tests)
 python run_demo.py         # Alg 1 with oracle detector -> demo.png
 python run_demo_alg2.py    # Alg 2 scenarios -> demo_alg2.png
 python run_demo_alg3.py    # Alg 3 collusion + grace ablation -> demo_alg3.png

@@ -1,0 +1,4 @@
+# What the hosted server (Vercel) installs. For development use webapp/requirements.txt.
+numpy==2.3.5
+fastapi==0.165.1
+pydantic==2.11.10
