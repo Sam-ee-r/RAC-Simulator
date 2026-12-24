@@ -9,9 +9,25 @@ A research toolkit for Resilient Average Consensus: a way for networked devices 
 **Project:** Final Year Project, "Security Evaluation of Detection-Based Resilient Average Consensus under Equivocating Attacks" (FYP-I, Fall 2026; FYP-II runs to June 2027).
 **Base paper:** L. Yuan and H. Ishii, "Resilient Average Consensus with Adversaries via Distributed Detection and Recovery", IEEE Transactions on Automatic Control, 2025 ([arXiv:2405.18752](https://arxiv.org/abs/2405.18752)).
 
-**Main result so far** (300 random networks of 8, 10 and 12 nodes, one attacker, 3,000 runs): no attacker and the same lie to all neighbours (the paper's model) were correct in every run; a lie to exactly one neighbour made an honest node get accused in 900 of 900 runs, and a lie to some but not all neighbours in 45.3%. This is evidence from simulation, not a proof, and it is a gap outside the paper's threat model, not an error in the paper. FYP-II will look for stronger attacks and for a defence.
+**Main result so far** (300 random networks of 8, 10 and 12 nodes, one attacker, 3,000 runs): no attacker and the same lie to all neighbours (the paper's model) were correct in every run; a lie to exactly one neighbour made an honest node get accused in 900 of 900 runs, and a lie to two or more, but not all, neighbours in 45.3%. This is evidence from simulation, not a proof, and it is a gap outside the paper's threat model, not an error in the paper. FYP-II will look for stronger attacks and for a defence.
 
 **AI assistance:** We used Claude (Anthropic) as a coding and writing assistant. The experiment design, the interpretation decisions and the checking of results against the paper were the team's, with the supervisor's input.
+
+## Workbench
+
+The workbench is a web page on top of the simulator: build or load a network, choose who lies and who hears the lie, run it, step through the result and see which nodes get accused and why. It runs on your own computer and is not hosted online. Needs Python and Node.js.
+
+![RAC workbench comparing a lie to all neighbours with a lie to one neighbour on the paper's 6-node network](screenshots/workbench-compare.png)
+
+*Same network, same lie from node 6. Left: node 6 lies to everyone and is handled. Right: node 6 lies to one neighbour only and four honest nodes are wrongly accused.*
+
+```
+python -m pip install -r webapp/requirements.txt
+cd webapp/frontend && npm install && npm run build && cd ../..
+python webapp/run.py      # open http://127.0.0.1:8000
+```
+
+More detail (API, tests, development mode) is in [webapp/README.md](webapp/README.md).
 
 ## Setup and commands
 
