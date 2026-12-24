@@ -1,6 +1,19 @@
-# rac_sim
+# RAC-Simulator
 
-Simulator for Resilient Average Consensus (Yuan & Ishii, arXiv:2405.18752).
+A research toolkit for Resilient Average Consensus: a way for networked devices (sensors, vehicles, grid controllers) to agree on an average even when some of them send false values. We use it to test what happens when a compromised device tells different neighbours different things (equivocation), a case the base paper's proof does not cover. In our simulations with one attacker, the paper's distributed detection (Algorithm 3) can then blame an honest device.
+
+![Equivocation demo: correct run, false accusation and wrong average side by side](demo_equivocation.png)
+
+**Team:** Sameer Rajani (group leader), Minaal Fatima Jilani and Hamza Nasir Lodi, BS Computer Science, FAST-NUCES Karachi.
+**Supervisor:** Abuzar Zafar.
+**Project:** Final Year Project, "Security Evaluation of Detection-Based Resilient Average Consensus under Equivocating Attacks" (FYP-I, Fall 2026; FYP-II runs to June 2027).
+**Base paper:** L. Yuan and H. Ishii, "Resilient Average Consensus with Adversaries via Distributed Detection and Recovery", IEEE Transactions on Automatic Control, 2025 ([arXiv:2405.18752](https://arxiv.org/abs/2405.18752)).
+
+**Main result so far** (300 random networks of 8, 10 and 12 nodes, one attacker, 3,000 runs): no attacker and the same lie to all neighbours (the paper's model) were correct in every run; a lie to exactly one neighbour made an honest node get accused in 900 of 900 runs, and a lie to some but not all neighbours in 45.3%. This is evidence from simulation, not a proof, and it is a gap outside the paper's threat model, not an error in the paper. FYP-II will look for stronger attacks and for a defence.
+
+**AI assistance:** We used Claude (Anthropic) as a coding and writing assistant. The experiment design, the interpretation decisions and the checking of results against the paper were the team's, with the supervisor's input.
+
+## Setup and commands
 
 ```
 pip install -r requirements-toolkit.txt
@@ -50,7 +63,7 @@ Reports pass or fail for the paper's graph conditions (Alg 1: Prop. 1, Alg 2: Pr
 ## Known gaps / TODO
 
 1. Paper graphs are in `rac_sim/paper.py` and all Section VI results reproduce (tests/test_paper.py). Older tests still use synthetic graphs.
-2. Algorithm 3 rests on three interpretation decisions (paper is ambiguous; see project doc `claude/rac-algorithms.md`):
+2. Algorithm 3 rests on three interpretation decisions (the paper is ambiguous here):
    accept by >= f+1 identical copies; 'faulty reporter' = any relay contradicting the vote; 'for the second time' = one-step grace.
    Claims in Phi_j[k-1] are judged against what i knew at the START of step k. Without that, or with grace=0, honest nodes get flagged (see test_grace_period_is_needed and demo_alg3.png).
 6. Alg 2 Step 2 is slightly stricter than the paper's wording: the reported ID set must equal j's trusted in-neighbors plus j (missing IDs are flagged too, since Step 4 needs them).
@@ -73,7 +86,7 @@ Outcomes (Algorithm 3, default interpretation): lying to ALL out-neighbours: 10/
 Ablation (single victim, 425 runs): false flag in 425/425 for grace 0, 1, 3 and 10; with claim checks disabled, no flags at all but the average is wrong in 425/425.
 Mechanism: a lone victim is the only node that sees the inconsistency, flags the attacker and reports it; the attacker's other out-neighbours see it behave normally, read the report as a lie (checks 1a/1b) and flag the honest victim. With fewer than f+1 reporters the ID vote cannot convict the attacker.
 
-Caveats: (1) outside the paper's stated threat model, so this is a gap to explore, not a refutation; (2) rests on our reading of the ambiguous Alg 3 Step 1a/1b; the literal Step 1a would probably also flag the reporter but we have not shown this; (3) no literature check yet for prior work on equivocation against this class of algorithms.
+Caveats: (1) outside the paper's stated threat model, so this is a gap to explore, not a refutation; (2) rests on our reading of the ambiguous Alg 3 Step 1a/1b; the literal Step 1a reading also flags honest nodes (see the check below); (3) a literature check is in `literature.md`: no direct prior measurement found, but citing papers were screened by abstract or snippet only.
 
 ### Literal Step 1a check (`experiments/literal_step1a.py`)
 

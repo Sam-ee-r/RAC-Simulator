@@ -83,7 +83,7 @@ components:
 # RAC workbench design
 
 Agreed with the project team on 5 December 2026. Replaces the light workbench look. Layout,
-motion and build stages are in [docs/plans/2026-12-05-instrument-design.md](docs/plans/2026-12-05-instrument-design.md).
+motion and build stages were planned separately and are not kept in the repo.
 
 ## Overview
 

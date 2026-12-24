@@ -1,8 +1,7 @@
 # RAC network builder (web app)
 
-Design: [../docs/plans/2026-12-03-web-frontend-design.md](../docs/plans/2026-12-03-web-frontend-design.md).
 The page is a workbench: build or load a network, add an attack, run it, watch or step through the result,
-compare two runs, and export the data. Design: [visual system](../DESIGN.md) and [plan](../docs/plans/2026-12-05-instrument-design.md).
+compare two runs, and export the data. Design: [visual system](../DESIGN.md).
 
 ## Run
 
